@@ -1,3 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ScanPadof</string>
+
+    <!-- Common -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_share">Share</string>
+    <string name="action_create">Create</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_change">Change</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_clear">Clear</string>
+    <string name="label_unfiled">Unfiled</string>
+    <string name="label_processing">Processing…</string>
+
+    <!-- Sort & Presets & Filters -->
+    <string name="sort_recent">Sort: Recent</string>
+    <string name="sort_name">Sort: Name</string>
+    <string name="preset_email">Email (&lt;1 MB)</string>
+    <string name="preset_standard">Standard</string>
+    <string name="preset_print">Print Quality</string>
+    <string name="filter_magic_color">Magic Color</string>
+    <string name="filter_crisp_bw">Crisp B&amp;W</string>
+    <string name="filter_grayscale">Grayscale</string>
+    <string name="filter_original">Original</string>
+
+    <!-- Library Screen -->
+    <string name="cd_log_settings">Log Settings</string>
+    <string name="cd_switch_to_light">Switch to light mode</string>
+    <string name="cd_switch_to_dark">Switch to dark mode</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_more_actions">More actions</string>
+    <string name="search_placeholder">Search file name or scanned text</string>
+    <string name="folder_all">All</string>
+    <string name="folder_add">+ Folder</string>
+    <string name="action_import_photo">Import Photo</string>
+    <string name="action_scan_document">Scan Document</string>
+    <string name="action_scan_first">Scan First Document</string>
+    <string name="action_retry_scan">Retry Scan</string>
+    <string name="empty_search_title">No matching documents</string>
+    <string name="empty_search_desc">Try another file name or OCR keyword.</string>
+    <string name="empty_folder_title">No documents in this folder</string>
+    <string name="empty_folder_desc">Scan a document here or switch back to All.</string>
+    <string name="empty_library_title">No scanned PDFs yet</string>
+    <string name="empty_library_desc">Scan an invoice, contract, or form to save a clean, searchable PDF on this device.</string>
+    <string name="library_doc_count">%1$d document(s)</string>
+    <string name="library_quick_action">Quick Action</string>
+    <string name="doc_meta_format">%1$d pages  %2$s  %3$s</string>
+    <string name="badge_searchable_ocr">Searchable OCR</string>
+    <string name="action_move_to_folder">Move to Folder</string>
+    <string name="action_manage_folder">Manage folder</string>
+    <string name="dialog_new_folder">New Folder</string>
+    <string name="dialog_rename_file">Rename File</string>
+    <string name="dialog_delete_document">Delete Document</string>
+    <string name="dialog_delete_document_msg">Permanently delete \"%1$s.pdf\" and its scanned pages?</string>
+    <string name="dialog_manage_folder">Manage Folder</string>
+    <string name="dialog_delete_folder">Delete Folder</string>
+    <string name="dialog_delete_folder_msg">Delete folder \"%1$s\"? Documents inside stay in All as Unfiled.</string>
+    <string name="dialog_save_to_folder">Save to Folder</string>
+
+    <!-- Document Editor Screen -->
+    <string name="editor_doc_not_found">Document not found</string>
+    <string name="editor_back_to_library">Back to Library</string>
+    <string name="editor_ocr_text">OCR Text</string>
+    <string name="editor_export_pdf">Export PDF</string>
+    <string name="editor_updating_doc">Updating document…</string>
+    <string name="editor_scanned_page_cd">Scanned page %1$d</string>
+    <string name="editor_page_indicator">Page %1$d of %2$d</string>
+    <string name="editor_crop_clean">Crop &amp; Clean</string>
+    <string name="editor_pages_hint">PAGES  USE ARROWS TO REORDER</string>
+    <string name="editor_page_cd">Page %1$d</string>
+    <string name="editor_add_page">Add Page</string>
+    <string name="editor_delete_last_page_msg">This is the only page in \"%1$s.pdf\". Deleting it deletes the document.</string>
+
+    <!-- Crop & Clean Screen -->
+    <string name="crop_tab_crop">Crop</string>
+    <string name="crop_tab_enhance">Enhance Preview</string>
+    <string name="crop_rotate_90">Rotate 90</string>
+    <string name="crop_auto">Auto</string>
+    <string name="crop_apply_all">Apply All</string>
+    <string name="crop_saving">Saving…</string>
+    <string name="crop_save_page">Save Page</string>
+    <string name="crop_cd_enhanced">Enhanced preview</string>
+    <string name="crop_cd_raw">Raw scan</string>
+
+    <!-- Export & OCR Sheet -->
+    <string name="export_title">Export PDF &amp; OCR</string>
+    <string name="export_on_device">On-device</string>
+    <string name="export_file_name_label">FILE NAME</string>
+    <string name="export_folder_value">Folder: %1$s</string>
+    <string name="export_preset_header">PDF Size Preset (Current: %1$s)</string>
+    <string name="export_extracted_text_header">EXTRACTED TEXT (PAGE %1$d)</string>
+    <string name="export_copied">Copied</string>
+    <string name="export_copy_text">Copy Text</string>
+    <string name="export_run_ocr">Run OCR</string>
+    <string name="export_ocr_empty_detected">No text detected on this page — exported PDF and images still work.</string>
+    <string name="export_ocr_empty_hint">No text extracted for this page yet. Tap Run OCR to extract text or export directly as PDF/image.</string>
+    <string name="export_searchable_title">Make PDF searchable</string>
+    <string name="export_searchable_desc">Embed selectable OCR layer for Word/Adobe</string>
+    <string name="export_save_pdf">Save PDF</string>
+    <string name="export_share_email">Share / Email</string>
+    <string name="export_image_header">EXPORT AS IMAGE</string>
+    <string name="export_scope_page">Page %1$d</string>
+    <string name="export_scope_all">All (%1$d)</string>
+
+    <!-- Log Settings Sheet -->
+    <string name="log_settings_title">Log Settings</string>
+    <string name="log_enable_title">Capture performance &amp; debug logs</string>
+    <string name="log_enable_desc">Records scan, filter, OCR, PDF &amp; memory timings</string>
+    <string name="log_stall_title">Log UI main-thread stalls (&gt;=100ms)</string>
+    <string name="log_stall_desc">Flags frames that freeze scrolling or taps</string>
+    <string name="log_tail_header">RECENT LOG TAIL</string>
+    <string name="log_empty_tail">No logs recorded yet. Scan or edit a document, then tap Refresh.</string>
+    <string name="log_save_file">Save File</string>
+    <string name="log_share">Share Log</string>
+
+    <!-- Status, Errors & Share -->
+    <string name="busy_enhancing_pages">Enhancing %1$d page(s)…</string>
+    <string name="busy_adding_pages">Adding %1$d page(s)…</string>
+    <string name="busy_applying_filter">Applying %1$s…</string>
+    <string name="busy_applying_filter_all">Applying %1$s to all pages…</string>
+    <string name="busy_deleting_page">Deleting page…</string>
+    <string name="busy_rebuilding_pdf">Rebuilding PDF (%1$s)…</string>
+    <string name="busy_preparing_ocr">Preparing OCR…</string>
+    <string name="busy_recognizing_page">Recognizing text (Page %1$d of %2$d)…</string>
+    <string name="err_unexpected">Unexpected error occurred.</string>
+    <string name="err_operation_failed">Operation failed</string>
+    <string name="err_folder">Folder error</string>
+    <string name="err_save_failed">Save failed</string>
+    <string name="err_add_pages_failed">Add pages failed</string>
+    <string name="err_page_update_failed">Page update failed</string>
+    <string name="err_filter_update_failed">Filter update failed</string>
+    <string name="err_reorder_failed">Reorder failed</string>
+    <string name="err_delete_failed">Delete failed</string>
+    <string name="err_rename_failed">Rename failed</string>
+    <string name="err_move_folder_failed">Move folder failed</string>
+    <string name="err_pdf_export_failed">PDF export failed</string>
+    <string name="err_ocr_failed">Offline OCR failed</string>
+    <string name="err_ocr_extract">Unable to extract text on device.</string>
+    <string name="err_scanner_unavailable">Scanner unavailable</string>
+    <string name="err_scanner_message">Google Play Services scanner module is updating or offline. Retry or import a photo from Gallery.</string>
+    <string name="err_share_failed">Share failed</string>
+    <string name="err_share_pdf_msg">Unable to share PDF.</string>
+    <string name="err_image_export_failed">Image export failed</string>
+    <string name="err_image_export_msg">Unable to export %1$s.</string>
+    <string name="err_save_log_failed">Save log failed</string>
+    <string name="err_save_log_msg">Unable to write log file.</string>
+    <string name="err_share_log_failed">Share log failed</string>
+    <string name="err_share_log_msg">Unable to share log.</string>
+    <string name="chooser_share_pdf">Share PDF</string>
+    <string name="chooser_share_format">Share %1$s</string>
+    <string name="chooser_share_log">Share Diagnostic Log</string>
 </resources>

@@ -44,12 +44,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.leji.scanpadof.R
 import com.leji.scanpadof.data.DocumentEntity
 import com.leji.scanpadof.data.DocumentHelpers
 import com.leji.scanpadof.data.FolderEntity
@@ -103,9 +105,9 @@ fun DocumentEditorScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             ) {
-                Text("Document not found", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.editor_doc_not_found), style = MaterialTheme.typography.titleMedium)
                 Button(onClick = onBack, shape = RoundedCornerShape(12.dp)) {
-                    Text("Back to Library")
+                    Text(stringResource(R.string.editor_back_to_library))
                 }
             }
             return
@@ -122,7 +124,7 @@ fun DocumentEditorScreen(
     var showExportSheet by remember { mutableStateOf(false) }
     var pagePendingDelete by remember { mutableStateOf<PageEntity?>(null) }
 
-    val folderName = folders.firstOrNull { it.id == document.folderId }?.name ?: "Unfiled"
+    val folderName = folders.firstOrNull { it.id == document.folderId }?.name ?: stringResource(R.string.label_unfiled)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -143,7 +145,7 @@ fun DocumentEditorScreen(
                     modifier = Modifier.size(44.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -155,7 +157,12 @@ fun DocumentEditorScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${pages.size} pages  ${DocumentHelpers.formatByteSize(document.fileSizeBytes)}  $folderName",
+                        text = stringResource(
+                            R.string.doc_meta_format,
+                            pages.size,
+                            DocumentHelpers.formatByteSize(document.fileSizeBytes),
+                            folderName,
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -167,7 +174,7 @@ fun DocumentEditorScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier.height(36.dp),
                 ) {
-                    Text("Rename", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.action_rename), style = MaterialTheme.typography.labelMedium)
                 }
             }
         },
@@ -203,7 +210,7 @@ fun DocumentEditorScreen(
                             .weight(0.26f)
                             .height(48.dp),
                     ) {
-                        Text("Delete", maxLines = 1)
+                        Text(stringResource(R.string.action_delete), maxLines = 1)
                     }
 
                     FilledTonalButton(
@@ -218,7 +225,7 @@ fun DocumentEditorScreen(
                             .weight(0.34f)
                             .height(48.dp),
                     ) {
-                        Text("OCR Text", maxLines = 1)
+                        Text(stringResource(R.string.editor_ocr_text), maxLines = 1)
                     }
 
                     Button(
@@ -229,7 +236,7 @@ fun DocumentEditorScreen(
                             .weight(0.40f)
                             .height(48.dp),
                     ) {
-                        Text("Export PDF", maxLines = 1)
+                        Text(stringResource(R.string.editor_export_pdf), maxLines = 1)
                     }
                 }
             }
@@ -243,7 +250,7 @@ fun DocumentEditorScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (isBusy && !showExportSheet) {
-                BusyBanner(message = busyMessage.ifEmpty { "Updating document..." })
+                BusyBanner(message = busyMessage.ifEmpty { stringResource(R.string.editor_updating_doc) })
             }
 
             error?.let { err ->
@@ -287,7 +294,7 @@ fun DocumentEditorScreen(
                                     .data(File(activePage.imagePath))
                                     .crossfade(true)
                                     .build(),
-                                contentDescription = "Scanned page ${safeIndex + 1}",
+                                contentDescription = stringResource(R.string.editor_scanned_page_cd, safeIndex + 1),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -299,7 +306,7 @@ fun DocumentEditorScreen(
                             modifier = Modifier.align(Alignment.TopEnd),
                         ) {
                             Text(
-                                text = "Page ${safeIndex + 1} of ${pages.size}",
+                                text = stringResource(R.string.editor_page_indicator, safeIndex + 1, pages.size),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.background,
                                 fontWeight = FontWeight.SemiBold,
@@ -317,7 +324,7 @@ fun DocumentEditorScreen(
                             ),
                             modifier = Modifier.align(Alignment.BottomEnd),
                         ) {
-                            Text("Crop & Clean", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.editor_crop_clean), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -339,7 +346,7 @@ fun DocumentEditorScreen(
                             ),
                         ) {
                             Text(
-                                text = filter.label,
+                                text = stringResource(filter.labelRes),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -351,7 +358,7 @@ fun DocumentEditorScreen(
             }
 
             Text(
-                text = "PAGES  USE ARROWS TO REORDER",
+                text = stringResource(R.string.editor_pages_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
@@ -383,7 +390,7 @@ fun DocumentEditorScreen(
                                 model = ImageRequest.Builder(LocalContext.current)
                                     .data(File(page.imagePath))
                                     .build(),
-                                contentDescription = "Page ${idx + 1}",
+                                contentDescription = stringResource(R.string.editor_page_cd, idx + 1),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -455,7 +462,7 @@ fun DocumentEditorScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "Add Page",
+                                text = stringResource(R.string.editor_add_page),
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         }
@@ -467,9 +474,9 @@ fun DocumentEditorScreen(
 
     if (showRenameDialog) {
         TextInputDialog(
-            title = "Rename File",
+            title = stringResource(R.string.dialog_rename_file),
             initialValue = document.title,
-            confirmLabel = "Save",
+            confirmLabel = stringResource(R.string.action_save),
             onDismiss = { showRenameDialog = false },
             onConfirm = {
                 onRename(it)
@@ -480,8 +487,8 @@ fun DocumentEditorScreen(
 
     pagePendingDelete?.let { target ->
         ConfirmDeleteDialog(
-            title = "Delete Document",
-            message = "This is the only page in \"${document.title}.pdf\". Deleting it deletes the document.",
+            title = stringResource(R.string.dialog_delete_document),
+            message = stringResource(R.string.editor_delete_last_page_msg, document.title),
             onDismiss = { pagePendingDelete = null },
             onConfirm = {
                 pagePendingDelete = null

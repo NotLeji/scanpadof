@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScanPadof</string>
+
+    <!-- Common -->
+    <string name="action_back">Kembali</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_close">Tutup</string>
+    <string name="action_save">Simpan</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_rename">Ubah Nama</string>
+    <string name="action_share">Bagikan</string>
+    <string name="action_create">Buat</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_change">Ganti</string>
+    <string name="action_dismiss">Tutup</string>
+    <string name="action_refresh">Segarkan</string>
+    <string name="action_clear">Bersihkan</string>
+    <string name="label_unfiled">Tanpa Folder</string>
+    <string name="label_processing">Memproses…</string>
+
+    <!-- Sort & Presets & Filters -->
+    <string name="sort_recent">Urutkan: Terbaru</string>
+    <string name="sort_name">Urutkan: Nama</string>
+    <string name="preset_email">Email (&lt;1 MB)</string>
+    <string name="preset_standard">Standar</string>
+    <string name="preset_print">Kualitas Cetak</string>
+    <string name="filter_magic_color">Warna Ajaib</string>
+    <string name="filter_crisp_bw">Hitam Putih Tajam</string>
+    <string name="filter_grayscale">Abu-abu</string>
+    <string name="filter_original">Asli</string>
+
+    <!-- Library Screen -->
+    <string name="cd_log_settings">Pengaturan Log</string>
+    <string name="cd_switch_to_light">Ganti ke mode terang</string>
+    <string name="cd_switch_to_dark">Ganti ke mode gelap</string>
+    <string name="cd_clear_search">Hapus pencarian</string>
+    <string name="cd_more_actions">Aksi lainnya</string>
+    <string name="search_placeholder">Cari nama file atau teks hasil pindai</string>
+    <string name="folder_all">Semua</string>
+    <string name="folder_add">+ Folder</string>
+    <string name="action_import_photo">Impor Foto</string>
+    <string name="action_scan_document">Pindai Dokumen</string>
+    <string name="action_scan_first">Pindai Dokumen Pertama</string>
+    <string name="action_retry_scan">Coba Pindai Lagi</string>
+    <string name="empty_search_title">Dokumen tidak ditemukan</string>
+    <string name="empty_search_desc">Coba nama file atau kata kunci OCR lainnya.</string>
+    <string name="empty_folder_title">Belum ada dokumen di folder ini</string>
+    <string name="empty_folder_desc">Pindai dokumen di sini atau kembali ke tab Semua.</string>
+    <string name="empty_library_title">Belum ada PDF hasil pindai</string>
+    <string name="empty_library_desc">Pindai struk, kontrak, atau formulir untuk menyimpan PDF bersih yang bisa dicari di perangkat ini.</string>
+    <string name="library_doc_count">%1$d dokumen</string>
+    <string name="library_quick_action">Aksi Cepat</string>
+    <string name="doc_meta_format">%1$d hal  %2$s  %3$s</string>
+    <string name="badge_searchable_ocr">OCR Aktif</string>
+    <string name="action_move_to_folder">Pindah ke Folder</string>
+    <string name="action_manage_folder">Kelola folder</string>
+    <string name="dialog_new_folder">Folder Baru</string>
+    <string name="dialog_rename_file">Ubah Nama File</string>
+    <string name="dialog_delete_document">Hapus Dokumen</string>
+    <string name="dialog_delete_document_msg">Hapus permanen \"%1$s.pdf\" beserta seluruh halamannya?</string>
+    <string name="dialog_manage_folder">Kelola Folder</string>
+    <string name="dialog_delete_folder">Hapus Folder</string>
+    <string name="dialog_delete_folder_msg">Hapus folder \"%1$s\"? Dokumen di dalamnya tetap ada di Semua sebagai Tanpa Folder.</string>
+    <string name="dialog_save_to_folder">Simpan ke Folder</string>
+
+    <!-- Document Editor Screen -->
+    <string name="editor_doc_not_found">Dokumen tidak ditemukan</string>
+    <string name="editor_back_to_library">Kembali ke Pustaka</string>
+    <string name="editor_ocr_text">Teks OCR</string>
+    <string name="editor_export_pdf">Ekspor PDF</string>
+    <string name="editor_updating_doc">Memperbarui dokumen…</string>
+    <string name="editor_scanned_page_cd">Halaman pindai %1$d</string>
+    <string name="editor_page_indicator">Halaman %1$d dari %2$d</string>
+    <string name="editor_crop_clean">Potong &amp; Bersihkan</string>
+    <string name="editor_pages_hint">HALAMAN  PAKAI PANAH UNTUK URUTKAN</string>
+    <string name="editor_page_cd">Halaman %1$d</string>
+    <string name="editor_add_page">Tambah</string>
+    <string name="editor_delete_last_page_msg">Ini satu-satunya halaman di \"%1$s.pdf\". Menghapusnya akan menghapus dokumen.</string>
+
+    <!-- Crop & Clean Screen -->
+    <string name="crop_tab_crop">Potong</string>
+    <string name="crop_tab_enhance">Pratinjau Filter</string>
+    <string name="crop_rotate_90">Putar 90</string>
+    <string name="crop_auto">Otomatis</string>
+    <string name="crop_apply_all">Semua Hal</string>
+    <string name="crop_saving">Menyimpan…</string>
+    <string name="crop_save_page">Simpan Halaman</string>
+    <string name="crop_cd_enhanced">Pratinjau hasil filter</string>
+    <string name="crop_cd_raw">Foto asli</string>
+
+    <!-- Export & OCR Sheet -->
+    <string name="export_title">Ekspor PDF &amp; OCR</string>
+    <string name="export_on_device">Di perangkat</string>
+    <string name="export_file_name_label">NAMA FILE</string>
+    <string name="export_folder_value">Folder: %1$s</string>
+    <string name="export_preset_header">Preset Ukuran PDF (Saat ini: %1$s)</string>
+    <string name="export_extracted_text_header">TEKS HASIL OCR (HALAMAN %1$d)</string>
+    <string name="export_copied">Tersalin</string>
+    <string name="export_copy_text">Salin Teks</string>
+    <string name="export_run_ocr">Jalankan OCR</string>
+    <string name="export_ocr_empty_detected">Teks tidak terdeteksi di halaman ini — PDF dan ekspor gambar tetap tersedia.</string>
+    <string name="export_ocr_empty_hint">Belum ada teks di halaman ini. Ketuk Jalankan OCR untuk ekstrak teks atau langsung ekspor sebagai PDF/gambar.</string>
+    <string name="export_searchable_title">PDF bisa dicari &amp; dipilih</string>
+    <string name="export_searchable_desc">Sisipkan lapisan teks OCR transparan</string>
+    <string name="export_save_pdf">Simpan PDF</string>
+    <string name="export_share_email">Bagikan / Email</string>
+    <string name="export_image_header">EKSPOR SEBAGAI GAMBAR</string>
+    <string name="export_scope_page">Hal %1$d</string>
+    <string name="export_scope_all">Semua (%1$d)</string>
+
+    <!-- Log Settings Sheet -->
+    <string name="log_settings_title">Pengaturan Log</string>
+    <string name="log_enable_title">Rekam log performa &amp; debug</string>
+    <string name="log_enable_desc">Mencatat durasi pindai, filter, OCR, PDF &amp; memori</string>
+    <string name="log_stall_title">Catat lag UI main-thread (&gt;=100ms)</string>
+    <string name="log_stall_desc">Menandai frame yang membuat scroll atau sentuhan tersendat</string>
+    <string name="log_tail_header">LOG TERBARU</string>
+    <string name="log_empty_tail">Belum ada log tercatat. Pindai atau edit dokumen, lalu ketuk Segarkan.</string>
+    <string name="log_save_file">Simpan File</string>
+    <string name="log_share">Bagikan Log</string>
+
+    <!-- Status, Errors & Share -->
+    <string name="busy_enhancing_pages">Memperjelas %1$d halaman…</string>
+    <string name="busy_adding_pages">Menambah %1$d halaman…</string>
+    <string name="busy_applying_filter">Menerapkan %1$s…</string>
+    <string name="busy_applying_filter_all">Menerapkan %1$s ke semua halaman…</string>
+    <string name="busy_deleting_page">Menghapus halaman…</string>
+    <string name="busy_rebuilding_pdf">Menyusun ulang PDF (%1$s)…</string>
+    <string name="busy_preparing_ocr">Menyiapkan OCR…</string>
+    <string name="busy_recognizing_page">Mengenali teks (Halaman %1$d dari %2$d)…</string>
+    <string name="err_unexpected">Terjadi kesalahan tak terduga.</string>
+    <string name="err_operation_failed">Operasi gagal</string>
+    <string name="err_folder">Kesalahan folder</string>
+    <string name="err_save_failed">Gagal menyimpan</string>
+    <string name="err_add_pages_failed">Gagal menambah halaman</string>
+    <string name="err_page_update_failed">Gagal memperbarui halaman</string>
+    <string name="err_filter_update_failed">Gagal menerapkan filter</string>
+    <string name="err_reorder_failed">Gagal mengurutkan</string>
+    <string name="err_delete_failed">Gagal menghapus</string>
+    <string name="err_rename_failed">Gagal mengubah nama</string>
+    <string name="err_move_folder_failed">Gagal memindah folder</string>
+    <string name="err_pdf_export_failed">Gagal ekspor PDF</string>
+    <string name="err_ocr_failed">OCR offline gagal</string>
+    <string name="err_ocr_extract">Tidak dapat mengekstrak teks di perangkat.</string>
+    <string name="err_scanner_unavailable">Pemindai tidak tersedia</string>
+    <string name="err_scanner_message">Modul pemindai Google Play Services sedang diperbarui atau offline. Coba lagi atau impor foto dari Galeri.</string>
+    <string name="err_share_failed">Gagal membagikan</string>
+    <string name="err_share_pdf_msg">Tidak dapat membagikan PDF.</string>
+    <string name="err_image_export_failed">Gagal ekspor gambar</string>
+    <string name="err_image_export_msg">Tidak dapat mengekspor %1$s.</string>
+    <string name="err_save_log_failed">Gagal menyimpan log</string>
+    <string name="err_save_log_msg">Tidak dapat menulis file log.</string>
+    <string name="err_share_log_failed">Gagal membagikan log</string>
+    <string name="err_share_log_msg">Tidak dapat membagikan log.</string>
+    <string name="chooser_share_pdf">Bagikan PDF</string>
+    <string name="chooser_share_format">Bagikan %1$s</string>
+    <string name="chooser_share_log">Bagikan Log Diagnostik</string>
+</resources>

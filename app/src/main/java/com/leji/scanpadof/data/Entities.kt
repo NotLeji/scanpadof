@@ -1,5 +1,6 @@
 package com.leji.scanpadof.data
 
+import androidx.annotation.StringRes
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
@@ -7,23 +8,23 @@ import androidx.room3.Fts4
 import androidx.room3.FtsOptions
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-
+import com.leji.scanpadof.R
 import com.leji.scanpadof.engine.ScanFilter
 
 enum class PdfQualityPreset(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val dpiLabel: String,
     val maxLongEdgePx: Int,
     val jpegQuality: Int,
 ) {
-    EMAIL("Email (<1 MB)", "150 DPI", 1200, 60),
-    STANDARD("Standard", "200 DPI", 1800, 82),
-    PRINT("Print Quality", "300 DPI", 2600, 92),
+    EMAIL(R.string.preset_email, "150 DPI", 1200, 60),
+    STANDARD(R.string.preset_standard, "200 DPI", 1800, 82),
+    PRINT(R.string.preset_print, "300 DPI", 2600, 92),
 }
 
-enum class SortOrder(val label: String) {
-    RECENT("Sort: Recent"),
-    NAME("Sort: Name"),
+enum class SortOrder(@param:StringRes val labelRes: Int) {
+    RECENT(R.string.sort_recent),
+    NAME(R.string.sort_name),
 }
 
 @Entity(tableName = "folders")

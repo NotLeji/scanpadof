@@ -1,9 +1,12 @@
 package com.leji.scanpadof.ui
 
+import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.leji.scanpadof.R
 import com.leji.scanpadof.data.CapturedPageInput
 import com.leji.scanpadof.data.DocumentEntity
 import com.leji.scanpadof.data.DocumentRepository
@@ -45,8 +48,12 @@ data class LibraryUiState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(
+    private val appContext: Context,
     private val repository: DocumentRepository,
 ) : ViewModel() {
+
+    private fun str(@StringRes id: Int, vararg args: Any): String =
+        if (args.isEmpty()) appContext.getString(id) else appContext.getString(id, *args)
 
     private val searchQuery = MutableStateFlow("")
     private val selectedFolderId = MutableStateFlow<Long?>(null)
@@ -113,7 +120,7 @@ class MainViewModel(
 
     private fun launchTracked(
         busyLabel: String? = null,
-        errorTitle: String = "Operation failed",
+        errorTitle: String = str(R.string.err_operation_failed),
         block: suspend () -> Unit,
     ) {
         viewModelScope.launch {
@@ -124,7 +131,7 @@ class MainViewModel(
                 AppLogger.e("ViewModel", "$errorTitle ($busyLabel)", t)
                 errorState.value = UiError(
                     title = errorTitle,
-                    message = t.message ?: "Unexpected error occurred.",
+                    message = t.message ?: str(R.string.err_unexpected),
                     isScannerError = false,
                 )
             } finally {
@@ -133,16 +140,16 @@ class MainViewModel(
         }
     }
 
-    fun createFolder(name: String) = launchTracked(errorTitle = "Folder error") {
+    fun createFolder(name: String) = launchTracked(errorTitle = str(R.string.err_folder)) {
         val id = repository.createFolder(name)
         if (id != null) selectedFolderId.value = id
     }
 
-    fun renameFolder(folderId: Long, name: String) = launchTracked(errorTitle = "Folder error") {
+    fun renameFolder(folderId: Long, name: String) = launchTracked(errorTitle = str(R.string.err_folder)) {
         repository.renameFolder(folderId, name)
     }
 
-    fun deleteFolder(folderId: Long) = launchTracked(errorTitle = "Folder error") {
+    fun deleteFolder(folderId: Long) = launchTracked(errorTitle = str(R.string.err_folder)) {
         if (selectedFolderId.value == folderId) selectedFolderId.value = null
         repository.deleteFolder(folderId)
     }
@@ -154,8 +161,8 @@ class MainViewModel(
     ) {
         if (uris.isEmpty()) return
         launchTracked(
-            busyLabel = "Enhancing ${uris.size} page(s)...",
-            errorTitle = "Save failed",
+            busyLabel = str(R.string.busy_enhancing_pages, uris.size),
+            errorTitle = str(R.string.err_save_failed),
         ) {
             errorState.value = null
             val docId = repository.createDocumentFromScanUris(
@@ -174,7 +181,10 @@ class MainViewModel(
 
     fun appendCaptures(documentId: Long, captures: List<CapturedPageInput>) {
         if (captures.isEmpty()) return
-        launchTracked(busyLabel = "Enhancing ${captures.size} page(s)...", errorTitle = "Add pages failed") {
+        launchTracked(
+            busyLabel = str(R.string.busy_adding_pages, captures.size),
+            errorTitle = str(R.string.err_add_pages_failed),
+        ) {
             repository.appendCaptures(documentId, captures)
             triggerSilentOcr(documentId)
         }
@@ -201,8 +211,8 @@ class MainViewModel(
         rotationDegrees: Int,
         onDone: () -> Unit = {},
     ) = launchTracked(
-        busyLabel = "Applying ${filter.label}...",
-        errorTitle = "Page update failed",
+        busyLabel = str(R.string.busy_applying_filter, str(filter.labelRes)),
+        errorTitle = str(R.string.err_page_update_failed),
     ) {
         repository.updatePageEnhancement(documentId, pageId, quad, filter, rotationDegrees)
         onDone()
@@ -214,8 +224,8 @@ class MainViewModel(
         filter: ScanFilter,
         onDone: () -> Unit = {},
     ) = launchTracked(
-        busyLabel = "Applying ${filter.label} to all pages...",
-        errorTitle = "Filter update failed",
+        busyLabel = str(R.string.busy_applying_filter_all, str(filter.labelRes)),
+        errorTitle = str(R.string.err_filter_update_failed),
     ) {
         repository.applyFilterToDocument(documentId, filter)
         onDone()
@@ -237,34 +247,34 @@ class MainViewModel(
     }
 
     fun movePage(documentId: Long, fromIndex: Int, toIndex: Int) = launchTracked(
-        errorTitle = "Reorder failed",
+        errorTitle = str(R.string.err_reorder_failed),
     ) {
         repository.movePage(documentId, fromIndex, toIndex)
     }
 
     fun deletePage(documentId: Long, pageId: Long, onDocumentDeleted: () -> Unit) = launchTracked(
-        busyLabel = "Deleting page...",
-        errorTitle = "Delete failed",
+        busyLabel = str(R.string.busy_deleting_page),
+        errorTitle = str(R.string.err_delete_failed),
     ) {
         val docDeleted = repository.deletePage(documentId, pageId)
         if (docDeleted) onDocumentDeleted()
     }
 
     fun renameDocument(documentId: Long, title: String) = launchTracked(
-        errorTitle = "Rename failed",
+        errorTitle = str(R.string.err_rename_failed),
     ) {
         repository.renameDocument(documentId, title)
     }
 
     fun assignFolder(documentId: Long, folderId: Long?) = launchTracked(
-        errorTitle = "Move folder failed",
+        errorTitle = str(R.string.err_move_folder_failed),
     ) {
         repository.assignFolder(documentId, folderId)
     }
 
     fun updateExportSettings(documentId: Long, preset: PdfQualityPreset, searchablePdf: Boolean) = launchTracked(
-        busyLabel = "Rebuilding PDF (${preset.label})...",
-        errorTitle = "PDF export failed",
+        busyLabel = str(R.string.busy_rebuilding_pdf, str(preset.labelRes)),
+        errorTitle = str(R.string.err_pdf_export_failed),
     ) {
         repository.updateExportSettings(documentId, preset, searchablePdf)
     }
@@ -272,15 +282,15 @@ class MainViewModel(
     fun runOcr(documentId: Long) {
         if (ocrProgress.value != null) return
         viewModelScope.launch {
-            ocrProgress.value = "Preparing OCR..."
+            ocrProgress.value = str(R.string.busy_preparing_ocr)
             try {
                 repository.runOcrOnDocument(documentId) { done, total ->
-                    ocrProgress.value = "Recognizing text (Page $done of $total)..."
+                    ocrProgress.value = str(R.string.busy_recognizing_page, done, total)
                 }
             } catch (t: Throwable) {
                 errorState.value = UiError(
-                    title = "Offline OCR failed",
-                    message = t.message ?: "Unable to extract text on device.",
+                    title = str(R.string.err_ocr_failed),
+                    message = t.message ?: str(R.string.err_ocr_extract),
                     isScannerError = false,
                 )
             } finally {
@@ -290,13 +300,17 @@ class MainViewModel(
     }
 
     fun deleteDocument(documentId: Long) = launchTracked(
-        errorTitle = "Delete failed",
+        errorTitle = str(R.string.err_delete_failed),
     ) {
         repository.deleteDocument(documentId)
     }
 
-    class Factory(private val repository: DocumentRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val appContext: Context,
+        private val repository: DocumentRepository,
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = MainViewModel(repository) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            MainViewModel(appContext.applicationContext, repository) as T
     }
 }

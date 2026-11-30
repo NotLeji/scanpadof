@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.leji.scanpadof.R
 import com.leji.scanpadof.data.DocumentHelpers
 import java.io.File
 import java.io.FileOutputStream
@@ -39,7 +40,7 @@ object ShareHelper {
             putExtra(Intent.EXTRA_SUBJECT, "$title.pdf")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        launchChooser(context, intent, "Share PDF").getOrThrow()
+        launchChooser(context, intent, context.getString(R.string.chooser_share_pdf)).getOrThrow()
     }
 
     fun prepareImageShareIntent(

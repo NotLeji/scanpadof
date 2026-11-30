@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.leji.scanpadof.R
 import com.leji.scanpadof.data.DocumentEntity
 import com.leji.scanpadof.data.DocumentHelpers
 import com.leji.scanpadof.data.FolderEntity
@@ -129,13 +131,15 @@ fun LibraryScreen(
                         IconButton(onClick = onOpenLogSettings) {
                             Icon(
                                 imageVector = Icons.Outlined.Tune,
-                                contentDescription = "Log Settings",
+                                contentDescription = stringResource(R.string.cd_log_settings),
                             )
                         }
                         IconButton(onClick = onToggleTheme) {
                             Icon(
                                 imageVector = if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                                contentDescription = if (darkTheme) "Switch to light mode" else "Switch to dark mode",
+                                contentDescription = stringResource(
+                                    if (darkTheme) R.string.cd_switch_to_light else R.string.cd_switch_to_dark,
+                                ),
                             )
                         }
                         Surface(
@@ -145,7 +149,7 @@ fun LibraryScreen(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         ) {
                             Text(
-                                text = state.sortOrder.label,
+                                text = stringResource(state.sortOrder.labelRes),
                                 style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                             )
@@ -159,12 +163,12 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
-                    placeholder = { Text("Search file name or scanned text") },
+                    placeholder = { Text(stringResource(R.string.search_placeholder)) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
                         if (state.query.isNotEmpty()) {
                             IconButton(onClick = { onSearchChange("") }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                                Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.cd_clear_search))
                             }
                         }
                     },
@@ -175,7 +179,7 @@ fun LibraryScreen(
                 ) {
                     item {
                         FolderTab(
-                            label = "All",
+                            label = stringResource(R.string.folder_all),
                             selected = state.selectedFolderId == null,
                             onClick = { onSelectFolder(null) },
                         )
@@ -196,7 +200,7 @@ fun LibraryScreen(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         ) {
                             Text(
-                                text = "+ Folder",
+                                text = stringResource(R.string.folder_add),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold,
@@ -227,7 +231,7 @@ fun LibraryScreen(
                             .weight(0.42f)
                             .height(52.dp),
                     ) {
-                        Text("Import Photo", maxLines = 1)
+                        Text(stringResource(R.string.action_import_photo), maxLines = 1)
                     }
                     Button(
                         onClick = onScanClick,
@@ -237,7 +241,7 @@ fun LibraryScreen(
                             .weight(0.58f)
                             .height(52.dp),
                     ) {
-                        Text("Scan Document", maxLines = 1)
+                        Text(stringResource(R.string.action_scan_document), maxLines = 1)
                     }
                 }
             }
@@ -249,7 +253,7 @@ fun LibraryScreen(
                 .padding(padding),
         ) {
             if (state.isBusy) {
-                BusyBanner(message = state.busyMessage.ifEmpty { "Processing..." })
+                BusyBanner(message = state.busyMessage.ifEmpty { stringResource(R.string.label_processing) })
             }
 
             state.error?.let { err ->
@@ -270,18 +274,18 @@ fun LibraryScreen(
             if (state.documents.isEmpty() && !state.isBusy) {
                 val (emptyTitle, emptyDesc, showScanCta) = when {
                     state.query.isNotBlank() -> Triple(
-                        "No matching documents",
-                        "Try another file name or OCR keyword.",
+                        stringResource(R.string.empty_search_title),
+                        stringResource(R.string.empty_search_desc),
                         false,
                     )
                     state.selectedFolderId != null -> Triple(
-                        "No documents in this folder",
-                        "Scan a document here or switch back to All.",
+                        stringResource(R.string.empty_folder_title),
+                        stringResource(R.string.empty_folder_desc),
                         true,
                     )
                     else -> Triple(
-                        "No scanned PDFs yet",
-                        "Scan an invoice, contract, or form to save a clean, searchable PDF on this device.",
+                        stringResource(R.string.empty_library_title),
+                        stringResource(R.string.empty_library_desc),
                         true,
                     )
                 }
@@ -316,7 +320,7 @@ fun LibraryScreen(
                                 Button(
                                     onClick = onScanClick,
                                     shape = RoundedCornerShape(12.dp),
-                                ) { Text("Scan First Document") }
+                                ) { Text(stringResource(R.string.action_scan_first)) }
                             }
                         }
                     }
@@ -335,23 +339,24 @@ fun LibraryScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "${state.documents.size} document(s)",
+                                text = stringResource(R.string.library_doc_count, state.documents.size),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "Quick Action",
+                                text = stringResource(R.string.library_quick_action),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
 
+                    val unfiledLabel = stringResource(R.string.label_unfiled)
                     items(state.documents, key = { it.id }) { doc ->
                         DocumentListRow(
                             doc = doc,
-                            folderName = doc.folderId?.let(folderNames::get) ?: "Unfiled",
+                            folderName = doc.folderId?.let(folderNames::get) ?: unfiledLabel,
                             onOpen = { onOpenDocument(doc.id) },
                             onShare = { onShareDocument(doc) },
                             onRename = { docToRename = doc },
@@ -366,9 +371,9 @@ fun LibraryScreen(
 
     if (showNewFolderDialog) {
         TextInputDialog(
-            title = "New Folder",
+            title = stringResource(R.string.dialog_new_folder),
             initialValue = "",
-            confirmLabel = "Create",
+            confirmLabel = stringResource(R.string.action_create),
             onDismiss = { showNewFolderDialog = false },
             onConfirm = {
                 onCreateFolder(it)
@@ -394,9 +399,9 @@ fun LibraryScreen(
 
     docToRename?.let { doc ->
         TextInputDialog(
-            title = "Rename File",
+            title = stringResource(R.string.dialog_rename_file),
             initialValue = doc.title,
-            confirmLabel = "Save",
+            confirmLabel = stringResource(R.string.action_save),
             onDismiss = { docToRename = null },
             onConfirm = {
                 onRenameDocument(doc.id, it)
@@ -419,8 +424,8 @@ fun LibraryScreen(
 
     docToDelete?.let { doc ->
         ConfirmDeleteDialog(
-            title = "Delete Document",
-            message = "Permanently delete \"${doc.title}.pdf\" and its scanned pages?",
+            title = stringResource(R.string.dialog_delete_document),
+            message = stringResource(R.string.dialog_delete_document_msg, doc.title),
             onDismiss = { docToDelete = null },
             onConfirm = {
                 onDeleteDocument(doc.id)
@@ -495,15 +500,15 @@ fun ErrorBanner(
                     Button(
                         onClick = onRetryScan,
                         shape = RoundedCornerShape(10.dp),
-                    ) { Text("Retry Scan") }
+                    ) { Text(stringResource(R.string.action_retry_scan)) }
                 }
                 if (error.isScannerError && onImportFallback != null) {
                     FilledTonalButton(
                         onClick = onImportFallback,
                         shape = RoundedCornerShape(10.dp),
-                    ) { Text("Import Photo") }
+                    ) { Text(stringResource(R.string.action_import_photo)) }
                 }
-                TextButton(onClick = onDismiss) { Text("Dismiss") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_dismiss)) }
             }
         }
     }
@@ -517,6 +522,7 @@ private fun FolderTab(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
+    val manageLabel = if (onLongClick != null) stringResource(R.string.action_manage_folder) else null
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
@@ -525,7 +531,7 @@ private fun FolderTab(
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
-                onLongClickLabel = if (onLongClick != null) "Manage folder" else null,
+                onLongClickLabel = manageLabel,
             ),
     ) {
         Text(
@@ -594,7 +600,12 @@ private fun DocumentListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${doc.pageCount} pages  ${DocumentHelpers.formatByteSize(doc.fileSizeBytes)}  $folderName",
+                    text = stringResource(
+                        R.string.doc_meta_format,
+                        doc.pageCount,
+                        DocumentHelpers.formatByteSize(doc.fileSizeBytes),
+                        folderName,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -606,7 +617,7 @@ private fun DocumentListRow(
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
                         Text(
-                            text = "Searchable OCR",
+                            text = stringResource(R.string.badge_searchable_ocr),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.SemiBold,
@@ -622,30 +633,30 @@ private fun DocumentListRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier.height(38.dp),
             ) {
-                Text("Share", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.action_share), style = MaterialTheme.typography.labelMedium)
             }
 
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "More actions")
+                    Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.cd_more_actions))
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(
-                        text = { Text("Rename") },
+                        text = { Text(stringResource(R.string.action_rename)) },
                         onClick = {
                             menuExpanded = false
                             onRename()
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Move to Folder") },
+                        text = { Text(stringResource(R.string.action_move_to_folder)) },
                         onClick = {
                             menuExpanded = false
                             onMoveFolder()
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                        text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
                         onClick = {
                             menuExpanded = false
                             onDelete()
@@ -675,10 +686,10 @@ fun ConfirmDeleteDialog(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),
-            ) { Text("Delete") }
+            ) { Text(stringResource(R.string.action_delete)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }
@@ -710,7 +721,7 @@ fun TextInputDialog(
             ) { Text(confirmLabel) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }
@@ -727,8 +738,8 @@ private fun FolderManageDialog(
 
     if (confirmDelete) {
         ConfirmDeleteDialog(
-            title = "Delete Folder",
-            message = "Delete folder \"${folder.name}\"? Documents inside stay in All as Unfiled.",
+            title = stringResource(R.string.dialog_delete_folder),
+            message = stringResource(R.string.dialog_delete_folder_msg, folder.name),
             onDismiss = { confirmDelete = false },
             onConfirm = onDelete,
         )
@@ -737,7 +748,7 @@ private fun FolderManageDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Manage Folder") },
+        title = { Text(stringResource(R.string.dialog_manage_folder)) },
         text = {
             OutlinedTextField(
                 value = name,
@@ -750,14 +761,14 @@ private fun FolderManageDialog(
             Button(
                 onClick = { if (name.isNotBlank()) onRename(name) },
                 enabled = name.isNotBlank(),
-            ) { Text("Rename") }
+            ) { Text(stringResource(R.string.action_rename)) }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { confirmDelete = true }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         },
     )
@@ -772,7 +783,7 @@ fun FolderPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Save to Folder") },
+        title = { Text(stringResource(R.string.dialog_save_to_folder)) },
         text = {
             Column(
                 modifier = Modifier
@@ -792,7 +803,7 @@ fun FolderPickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Unfiled",
+                        text = stringResource(R.string.label_unfiled),
                         modifier = Modifier.padding(12.dp),
                         fontWeight = FontWeight.Medium,
                     )
@@ -819,7 +830,7 @@ fun FolderPickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
         },
     )
 }

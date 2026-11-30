@@ -32,9 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.leji.scanpadof.R
 import com.leji.scanpadof.data.DocumentHelpers
 import com.leji.scanpadof.engine.AppLogger
 
@@ -74,7 +76,7 @@ fun LogSettingsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Log Settings",
+                    text = stringResource(R.string.log_settings_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -98,12 +100,12 @@ fun LogSettingsSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Capture performance & debug logs",
+                                text = stringResource(R.string.log_enable_title),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "Records scan, filter, OCR, PDF & memory timings",
+                                text = stringResource(R.string.log_enable_desc),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -127,12 +129,12 @@ fun LogSettingsSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Log UI main-thread stalls (>=100ms)",
+                                text = stringResource(R.string.log_stall_title),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "Flags frames that freeze scrolling or taps",
+                                text = stringResource(R.string.log_stall_desc),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -167,7 +169,7 @@ fun LogSettingsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "RECENT LOG TAIL",
+                            text = stringResource(R.string.log_tail_header),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.SemiBold,
@@ -177,7 +179,7 @@ fun LogSettingsSheet(
                                 onClick = { refreshTick++ },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier.height(28.dp),
-                            ) { Text("Refresh") }
+                            ) { Text(stringResource(R.string.action_refresh)) }
                             TextButton(
                                 onClick = {
                                     AppLogger.clear()
@@ -185,12 +187,12 @@ fun LogSettingsSheet(
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier.height(28.dp),
-                            ) { Text("Clear", color = MaterialTheme.colorScheme.error) }
+                            ) { Text(stringResource(R.string.action_clear), color = MaterialTheme.colorScheme.error) }
                         }
                     }
 
                     Text(
-                        text = logTail.ifBlank { "No logs recorded yet. Scan or edit a document, then tap Refresh." },
+                        text = logTail.ifBlank { stringResource(R.string.log_empty_tail) },
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
@@ -212,7 +214,7 @@ fun LogSettingsSheet(
                         .weight(0.28f)
                         .height(48.dp),
                 ) {
-                    Text("Close")
+                    Text(stringResource(R.string.action_close))
                 }
                 FilledTonalButton(
                     onClick = onSaveLogFile,
@@ -221,7 +223,7 @@ fun LogSettingsSheet(
                         .weight(0.36f)
                         .height(48.dp),
                 ) {
-                    Text("Save File", maxLines = 1)
+                    Text(stringResource(R.string.log_save_file), maxLines = 1)
                 }
                 Button(
                     onClick = onShareLog,
@@ -230,7 +232,7 @@ fun LogSettingsSheet(
                         .weight(0.36f)
                         .height(48.dp),
                 ) {
-                    Text("Share Log", maxLines = 1)
+                    Text(stringResource(R.string.log_share), maxLines = 1)
                 }
             }
         }

@@ -1,12 +1,14 @@
 package com.leji.scanpadof.engine
 
+import androidx.annotation.StringRes
+import com.leji.scanpadof.R
 import java.util.Locale
 
-enum class ScanFilter(val label: String) {
-    MAGIC_COLOR("Magic Color"),
-    CRISP_BW("Crisp B&W"),
-    GRAYSCALE("Grayscale"),
-    ORIGINAL("Original"),
+enum class ScanFilter(@param:StringRes val labelRes: Int) {
+    MAGIC_COLOR(R.string.filter_magic_color),
+    CRISP_BW(R.string.filter_crisp_bw),
+    GRAYSCALE(R.string.filter_grayscale),
+    ORIGINAL(R.string.filter_original),
     ;
 
     companion object {

@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
 
             ScanPadofTheme(darkTheme = darkTheme) {
                 val vm: MainViewModel = viewModel(
-                    factory = MainViewModel.Factory(app.container.repository),
+                    factory = MainViewModel.Factory(app.applicationContext, app.container.repository),
                 )
                 val navController = rememberNavController()
                 val scope = rememberCoroutineScope()
@@ -85,7 +85,10 @@ class MainActivity : ComponentActivity() {
                             }
                         }.onFailure { err ->
                             AppLogger.e("Settings", "Save log file failed", err)
-                            vm.reportError("Save log failed", err.message ?: "Unable to write log file.")
+                            vm.reportError(
+                                getString(R.string.err_save_log_failed),
+                                err.message ?: getString(R.string.err_save_log_msg),
+                            )
                         }
                     }
                 }
@@ -129,8 +132,8 @@ class MainActivity : ComponentActivity() {
                             scannerResultLauncher.launch(IntentSenderRequest.Builder(sender).build())
                         }.onFailure { err ->
                             vm.reportError(
-                                title = "Scanner unavailable",
-                                message = err.message ?: "Google Play Services scanner module is updating or offline. Retry or import a photo from Gallery.",
+                                title = getString(R.string.err_scanner_unavailable),
+                                message = err.message ?: getString(R.string.err_scanner_message),
                                 isScannerError = true,
                             )
                         }
@@ -140,8 +143,8 @@ class MainActivity : ComponentActivity() {
                 fun shareDocumentPdf(pdfPath: String, title: String) {
                     ShareHelper.sharePdf(this@MainActivity, pdfPath, title).onFailure { err ->
                         vm.reportError(
-                            title = "Share failed",
-                            message = err.message ?: "Unable to share PDF.",
+                            title = getString(R.string.err_share_failed),
+                            message = err.message ?: getString(R.string.err_share_pdf_msg),
                             isScannerError = false,
                         )
                     }
@@ -157,12 +160,16 @@ class MainActivity : ComponentActivity() {
                         val result = withContext(Dispatchers.IO) {
                             ShareHelper.prepareImageShareIntent(this@MainActivity, paths, title, format)
                         }.mapCatching { intent ->
-                            ShareHelper.launchChooser(this@MainActivity, intent, "Share ${format.label}").getOrThrow()
+                            ShareHelper.launchChooser(
+                                this@MainActivity,
+                                intent,
+                                getString(R.string.chooser_share_format, format.label),
+                            ).getOrThrow()
                         }
                         result.onFailure { err ->
                             vm.reportError(
-                                title = "Image export failed",
-                                message = err.message ?: "Unable to export ${format.label}.",
+                                title = getString(R.string.err_image_export_failed),
+                                message = err.message ?: getString(R.string.err_image_export_msg, format.label),
                                 isScannerError = false,
                             )
                         }
@@ -303,10 +310,17 @@ class MainActivity : ComponentActivity() {
                                         "scanpadof_log_${System.currentTimeMillis()}.txt",
                                     )
                                 }.mapCatching { intent ->
-                                    ShareHelper.launchChooser(this@MainActivity, intent, "Share Diagnostic Log").getOrThrow()
+                                    ShareHelper.launchChooser(
+                                        this@MainActivity,
+                                        intent,
+                                        getString(R.string.chooser_share_log),
+                                    ).getOrThrow()
                                 }
                                 res.onFailure { err ->
-                                    vm.reportError("Share log failed", err.message ?: "Unable to share log.")
+                                    vm.reportError(
+                                        getString(R.string.err_share_log_failed),
+                                        err.message ?: getString(R.string.err_share_log_msg),
+                                    )
                                 }
                             }
                         },

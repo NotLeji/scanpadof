@@ -111,18 +111,7 @@ class DocumentRepository(
                         updatedAt = now,
                     ),
                 )
-                val pages = processed.mapIndexed { index, item ->
-                    PageEntity(
-                        documentId = id,
-                        position = index,
-                        imagePath = item.enhancedFile.absolutePath,
-                        rawImagePath = item.rawFile.absolutePath,
-                        cropQuadJson = item.quad.toJson(),
-                        filterMode = item.filter.name,
-                        rotationDegrees = item.rotationDegrees,
-                    )
-                }
-                dao.insertPages(pages)
+                dao.insertPages(toPageEntities(id, startPos = 0, processed = processed))
                 id
             }
             docLock(docId).withLock {
@@ -146,19 +135,7 @@ class DocumentRepository(
                 }
                 db.withWriteTransaction {
                     val existing = dao.getPages(documentId)
-                    val startPos = existing.size
-                    val newPages = processed.mapIndexed { idx, item ->
-                        PageEntity(
-                            documentId = documentId,
-                            position = startPos + idx,
-                            imagePath = item.enhancedFile.absolutePath,
-                            rawImagePath = item.rawFile.absolutePath,
-                            cropQuadJson = item.quad.toJson(),
-                            filterMode = item.filter.name,
-                            rotationDegrees = item.rotationDegrees,
-                        )
-                    }
-                    dao.insertPages(newPages)
+                    dao.insertPages(toPageEntities(documentId, startPos = existing.size, processed = processed))
                 }
                 rebuildPdfLocked(documentId)
             } catch (t: Throwable) {
@@ -268,10 +245,7 @@ class DocumentRepository(
                 dao.updatePages(remaining)
             }
             rebuildPdfLocked(documentId)
-            File(target.imagePath).delete()
-            if (target.rawImagePath.isNotBlank() && target.rawImagePath != target.imagePath) {
-                File(target.rawImagePath).delete()
-            }
+            deletePageFiles(target)
             false
         }
     }
@@ -392,15 +366,35 @@ class DocumentRepository(
         val pages = dao.getPages(documentId)
         if (doc.pdfPath.isNotEmpty()) File(doc.pdfPath).delete()
         pages.forEach { page ->
-            val file = File(page.imagePath)
-            file.delete()
-            if (page.rawImagePath.isNotBlank() && page.rawImagePath != page.imagePath) {
-                File(page.rawImagePath).delete()
-            }
-            file.parentFile?.takeIf { it.name.startsWith("batch_") && it.listFiles().isNullOrEmpty() }?.delete()
+            val parent = File(page.imagePath).parentFile
+            deletePageFiles(page)
+            parent?.takeIf { it.name.startsWith("batch_") && it.listFiles().isNullOrEmpty() }?.delete()
         }
         File(scansDir, "doc_$documentId").deleteRecursively()
         dao.deleteDocument(doc)
+    }
+
+    private fun toPageEntities(
+        documentId: Long,
+        startPos: Int,
+        processed: List<ProcessedPageFiles>,
+    ): List<PageEntity> = processed.mapIndexed { idx, item ->
+        PageEntity(
+            documentId = documentId,
+            position = startPos + idx,
+            imagePath = item.enhancedFile.absolutePath,
+            rawImagePath = item.rawFile.absolutePath,
+            cropQuadJson = item.quad.toJson(),
+            filterMode = item.filter.name,
+            rotationDegrees = item.rotationDegrees,
+        )
+    }
+
+    private fun deletePageFiles(page: PageEntity) {
+        File(page.imagePath).delete()
+        if (page.rawImagePath.isNotBlank() && page.rawImagePath != page.imagePath) {
+            File(page.rawImagePath).delete()
+        }
     }
 
     private suspend fun rebuildPdfLocked(documentId: Long): File? {

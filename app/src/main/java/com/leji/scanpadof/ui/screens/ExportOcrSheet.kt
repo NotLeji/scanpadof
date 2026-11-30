@@ -34,10 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.leji.scanpadof.R
 import com.leji.scanpadof.data.DocumentEntity
 import com.leji.scanpadof.data.DocumentHelpers
 import com.leji.scanpadof.data.FolderEntity
@@ -73,7 +75,7 @@ fun ExportOcrSheet(
     var showFolderDialog by remember { mutableStateOf(false) }
 
     val selectedPreset = document.preset()
-    val folderName = folders.firstOrNull { it.id == document.folderId }?.name ?: "Unfiled"
+    val folderName = folders.firstOrNull { it.id == document.folderId }?.name ?: stringResource(R.string.label_unfiled)
     val controlsEnabled = !isBusy && ocrProgress == null
 
     ModalBottomSheet(
@@ -97,7 +99,7 @@ fun ExportOcrSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Export PDF & OCR",
+                    text = stringResource(R.string.export_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -106,7 +108,7 @@ fun ExportOcrSheet(
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
-                        text = "On-device",
+                        text = stringResource(R.string.export_on_device),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.SemiBold,
@@ -128,7 +130,7 @@ fun ExportOcrSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "FILE NAME",
+                                text = stringResource(R.string.export_file_name_label),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.SemiBold,
@@ -141,7 +143,7 @@ fun ExportOcrSheet(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        TextButton(onClick = { showRenameDialog = true }) { Text("Edit") }
+                        TextButton(onClick = { showRenameDialog = true }) { Text(stringResource(R.string.action_edit)) }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                     Row(
@@ -150,17 +152,17 @@ fun ExportOcrSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Folder: $folderName",
+                            text = stringResource(R.string.export_folder_value, folderName),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TextButton(onClick = { showFolderDialog = true }) { Text("Change") }
+                        TextButton(onClick = { showFolderDialog = true }) { Text(stringResource(R.string.action_change)) }
                     }
                 }
             }
 
             Text(
-                text = "PDF Size Preset (Current: ${DocumentHelpers.formatByteSize(document.fileSizeBytes)})",
+                text = stringResource(R.string.export_preset_header, DocumentHelpers.formatByteSize(document.fileSizeBytes)),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -190,7 +192,7 @@ fun ExportOcrSheet(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
-                                text = preset.label,
+                                text = stringResource(preset.labelRes),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -224,7 +226,7 @@ fun ExportOcrSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "EXTRACTED TEXT (PAGE $activePageNumber)",
+                            text = stringResource(R.string.export_extracted_text_header, activePageNumber),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.SemiBold,
@@ -240,7 +242,7 @@ fun ExportOcrSheet(
                                 modifier = Modifier.height(32.dp),
                             ) {
                                 Text(
-                                    text = if (copiedFeedback) "Copied" else "Copy Text",
+                                    text = stringResource(if (copiedFeedback) R.string.export_copied else R.string.export_copy_text),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
                             }
@@ -252,7 +254,7 @@ fun ExportOcrSheet(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                 modifier = Modifier.height(32.dp),
                             ) {
-                                Text("Run OCR", style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(R.string.export_run_ocr), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -266,9 +268,9 @@ fun ExportOcrSheet(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else {
                         val fallbackMsg = if (ocrChecked) {
-                            "No text detected on this page — exported PDF and images still work."
+                            stringResource(R.string.export_ocr_empty_detected)
                         } else {
-                            "No text extracted for this page yet. Tap Run OCR to extract text or export directly as PDF/image."
+                            stringResource(R.string.export_ocr_empty_hint)
                         }
                         Text(
                             text = pageText.ifBlank { fallbackMsg },
@@ -297,12 +299,12 @@ fun ExportOcrSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Make PDF searchable",
+                            text = stringResource(R.string.export_searchable_title),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Embed selectable OCR layer for Word/Adobe",
+                            text = stringResource(R.string.export_searchable_desc),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -326,7 +328,7 @@ fun ExportOcrSheet(
                         .weight(1f)
                         .height(50.dp),
                 ) {
-                    Text("Save PDF")
+                    Text(stringResource(R.string.export_save_pdf))
                 }
                 Button(
                     onClick = onSharePdf,
@@ -336,7 +338,7 @@ fun ExportOcrSheet(
                         .weight(1f)
                         .height(50.dp),
                 ) {
-                    Text("Share / Email")
+                    Text(stringResource(R.string.export_share_email))
                 }
             }
 
@@ -357,7 +359,7 @@ fun ExportOcrSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "EXPORT AS IMAGE",
+                            text = stringResource(R.string.export_image_header),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.SemiBold,
@@ -370,7 +372,7 @@ fun ExportOcrSheet(
                                     modifier = Modifier.height(28.dp),
                                 ) {
                                     Text(
-                                        text = "Page $activePageNumber",
+                                        text = stringResource(R.string.export_scope_page, activePageNumber),
                                         fontWeight = if (!exportAllPages) FontWeight.Bold else FontWeight.Normal,
                                     )
                                 }
@@ -380,7 +382,7 @@ fun ExportOcrSheet(
                                     modifier = Modifier.height(28.dp),
                                 ) {
                                     Text(
-                                        text = "All ($pageCount)",
+                                        text = stringResource(R.string.export_scope_all, pageCount),
                                         fontWeight = if (exportAllPages) FontWeight.Bold else FontWeight.Normal,
                                     )
                                 }
@@ -411,9 +413,9 @@ fun ExportOcrSheet(
 
     if (showRenameDialog) {
         TextInputDialog(
-            title = "Rename File",
+            title = stringResource(R.string.dialog_rename_file),
             initialValue = document.title,
-            confirmLabel = "Save",
+            confirmLabel = stringResource(R.string.action_save),
             onDismiss = { showRenameDialog = false },
             onConfirm = {
                 onRename(it)

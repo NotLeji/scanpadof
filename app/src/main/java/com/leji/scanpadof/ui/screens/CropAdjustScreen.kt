@@ -56,10 +56,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.leji.scanpadof.R
 import com.leji.scanpadof.data.PageEntity
 import com.leji.scanpadof.engine.AppLogger
 import com.leji.scanpadof.engine.BitmapLoader
@@ -147,7 +149,7 @@ fun CropAdjustScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(
@@ -156,7 +158,7 @@ fun CropAdjustScreen(
                         color = if (!previewMode) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f),
                     ) {
                         Text(
-                            text = "Crop",
+                            text = stringResource(R.string.crop_tab_crop),
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -168,7 +170,7 @@ fun CropAdjustScreen(
                         color = if (previewMode) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f),
                     ) {
                         Text(
-                            text = "Enhance Preview",
+                            text = stringResource(R.string.crop_tab_enhance),
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -180,7 +182,7 @@ fun CropAdjustScreen(
                         rotationDegrees = (rotationDegrees + 90) % 360
                     },
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.RotateRight, contentDescription = "Rotate 90", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Outlined.RotateRight, contentDescription = stringResource(R.string.crop_rotate_90), tint = Color.White)
                 }
             }
         },
@@ -209,7 +211,7 @@ fun CropAdjustScreen(
                                 ),
                             ) {
                                 Text(
-                                    text = filter.label,
+                                    text = stringResource(filter.labelRes),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
@@ -237,7 +239,7 @@ fun CropAdjustScreen(
                             modifier = Modifier.height(46.dp),
                         ) {
                             Icon(Icons.Outlined.CropFree, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(" Auto", maxLines = 1)
+                            Text(" ${stringResource(R.string.crop_auto)}", maxLines = 1)
                         }
 
                         if (pageCount > 1) {
@@ -245,7 +247,7 @@ fun CropAdjustScreen(
                                 onClick = { onApplyFilterToAll(selectedFilter) },
                                 enabled = !isBusy,
                             ) {
-                                Text("Apply All", color = Color.White)
+                                Text(stringResource(R.string.crop_apply_all), color = Color.White)
                             }
                         }
 
@@ -257,7 +259,10 @@ fun CropAdjustScreen(
                                 .weight(1f)
                                 .height(46.dp),
                         ) {
-                            Text(if (isBusy) "Saving..." else "Save Page", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = stringResource(if (isBusy) R.string.crop_saving else R.string.crop_save_page),
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 }
@@ -284,7 +289,7 @@ fun CropAdjustScreen(
                 } else {
                     Image(
                         bitmap = bmp.asImageBitmap(),
-                        contentDescription = "Enhanced preview",
+                        contentDescription = stringResource(R.string.crop_cd_enhanced),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -303,7 +308,7 @@ fun CropAdjustScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     Image(
                         bitmap = src.asImageBitmap(),
-                        contentDescription = "Raw scan",
+                        contentDescription = stringResource(R.string.crop_cd_raw),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
