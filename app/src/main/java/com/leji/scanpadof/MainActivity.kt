@@ -24,6 +24,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.leji.scanpadof.data.PageEntity
+import com.leji.scanpadof.engine.ImageExportFormat
 import com.leji.scanpadof.engine.NormalizedQuad
 import com.leji.scanpadof.engine.ScannerLauncher
 import com.leji.scanpadof.engine.ShareHelper
@@ -33,8 +35,10 @@ import com.leji.scanpadof.ui.screens.DocumentEditorScreen
 import com.leji.scanpadof.ui.screens.EditorDocLoadState
 import com.leji.scanpadof.ui.screens.LibraryScreen
 import com.leji.scanpadof.ui.theme.ScanPadofTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TARGET_NEW = "NEW"
 private const val TARGET_APPEND = "APPEND"
@@ -121,6 +125,28 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun shareDocumentImages(
+                    pagesToExport: List<PageEntity>,
+                    title: String,
+                    format: ImageExportFormat,
+                ) {
+                    scope.launch {
+                        val paths = pagesToExport.map { it.imagePath }
+                        val result = withContext(Dispatchers.IO) {
+                            ShareHelper.prepareImageShareIntent(this@MainActivity, paths, title, format)
+                        }.mapCatching { intent ->
+                            ShareHelper.launchChooser(this@MainActivity, intent, "Share ${format.label}").getOrThrow()
+                        }
+                        result.onFailure { err ->
+                            vm.reportError(
+                                title = "Image export failed",
+                                message = err.message ?: "Unable to export ${format.label}.",
+                                isScannerError = false,
+                            )
+                        }
+                    }
+                }
+
                 NavHost(navController = navController, startDestination = "library") {
                     composable("library") {
                         LibraryScreen(
@@ -202,6 +228,9 @@ class MainActivity : ComponentActivity() {
                                 vm.updateExportSettings(docId, preset, searchable)
                             },
                             onSharePdf = { currentDoc -> shareDocumentPdf(currentDoc.pdfPath, currentDoc.title) },
+                            onShareImages = { currentDoc, targetPages, format ->
+                                shareDocumentImages(targetPages, currentDoc.title, format)
+                            },
                         )
                     }
 

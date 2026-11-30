@@ -333,13 +333,36 @@ class DocumentRepository(
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ) = withContext(Dispatchers.IO) {
         docLock(documentId).withLock {
-            val pages = dao.getPages(documentId)
-            if (pages.isEmpty()) return@withLock
-            pages.forEachIndexed { idx, page ->
-                onProgress(idx + 1, pages.size)
-                if (page.ocrLinesJson.isEmpty()) {
-                    val res = ocrEngine.recognizeFile(File(page.imagePath))
+            runOcrLocked(documentId, silentFallback = false, onProgress = onProgress)
+        }
+    }
+
+    suspend fun runOcrIfSearchable(documentId: Long) = withContext(Dispatchers.IO) {
+        docLock(documentId).withLock {
+            val doc = dao.getDocument(documentId) ?: return@withLock
+            if (!doc.searchablePdf) return@withLock
+            runOcrLocked(documentId, silentFallback = true)
+        }
+    }
+
+    private suspend fun runOcrLocked(
+        documentId: Long,
+        silentFallback: Boolean,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ) {
+        val pages = dao.getPages(documentId)
+        if (pages.isEmpty()) return
+        var anyUpdated = false
+        pages.forEachIndexed { idx, page ->
+            onProgress(idx + 1, pages.size)
+            if (page.ocrLinesJson.isEmpty()) {
+                val res = if (silentFallback) {
+                    runCatching { ocrEngine.recognizeFile(File(page.imagePath)) }.getOrNull()
+                } else {
+                    ocrEngine.recognizeFile(File(page.imagePath))
                         ?: error("Unable to read page ${idx + 1} for OCR.")
+                }
+                if (res != null) {
                     dao.updatePages(
                         listOf(
                             page.copy(
@@ -348,10 +371,11 @@ class DocumentRepository(
                             ),
                         ),
                     )
+                    anyUpdated = true
                 }
             }
-            rebuildPdfLocked(documentId)
         }
+        if (anyUpdated) rebuildPdfLocked(documentId)
     }
 
     suspend fun deleteDocument(documentId: Long) = withContext(Dispatchers.IO) {

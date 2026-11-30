@@ -54,4 +54,29 @@ class ImageEnhancerTest {
         assertTrue("Paper should be pure white", lum(pixels[10 * w + 10]) >= 250)
         assertTrue("Text should be deep black", lum(pixels[52 * w + 60]) <= 15)
     }
+
+    @Test
+    fun magicColor_preservesColoredInkAndFlattensSharpShadow() {
+        val w = 180
+        val h = 180
+        val pixels = IntArray(w * h) { idx ->
+            val x = idx % w
+            if (x < 90) argb(130, 124, 102) else argb(220, 214, 198)
+        }
+        // Blue signature stroke
+        for (y in 70..82) {
+            for (x in 110..150) {
+                pixels[y * w + x] = argb(40, 85, 200)
+            }
+        }
+
+        ImageEnhancer.enhancePixels(pixels, w, h, ScanFilter.MAGIC_COLOR)
+
+        val shadowEdge = pixels[20 * w + 82]
+        val blueInk = pixels[76 * w + 130]
+        val r = (blueInk ushr 16) and 0xFF
+        val b = blueInk and 0xFF
+        assertTrue("Shadow paper should whiten (>=245), got ${lum(shadowEdge)}", lum(shadowEdge) >= 245)
+        assertTrue("Blue ink should stay blue (b=$b, r=$r)", b > r + 60)
+    }
 }

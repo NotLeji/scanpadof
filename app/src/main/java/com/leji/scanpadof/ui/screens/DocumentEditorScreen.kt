@@ -55,6 +55,7 @@ import com.leji.scanpadof.data.DocumentHelpers
 import com.leji.scanpadof.data.FolderEntity
 import com.leji.scanpadof.data.PageEntity
 import com.leji.scanpadof.data.PdfQualityPreset
+import com.leji.scanpadof.engine.ImageExportFormat
 import com.leji.scanpadof.engine.ScanFilter
 import com.leji.scanpadof.ui.UiError
 import java.io.File
@@ -87,6 +88,7 @@ fun DocumentEditorScreen(
     onRunOcr: () -> Unit,
     onChangePreset: (PdfQualityPreset, Boolean) -> Unit,
     onSharePdf: (DocumentEntity) -> Unit,
+    onShareImages: (DocumentEntity, List<PageEntity>, ImageExportFormat) -> Unit,
 ) {
     when (docState) {
         EditorDocLoadState.Loading -> {
@@ -493,6 +495,7 @@ fun DocumentEditorScreen(
             document = document,
             activePage = activePage,
             activePageNumber = safeIndex + 1,
+            pageCount = pages.size,
             folders = folders,
             isBusy = isBusy,
             ocrProgress = ocrProgress,
@@ -504,6 +507,13 @@ fun DocumentEditorScreen(
             onSharePdf = {
                 showExportSheet = false
                 onSharePdf(document)
+            },
+            onShareImages = { format, allPages ->
+                val targets = if (allPages) pages else listOfNotNull(activePage)
+                if (targets.isNotEmpty()) {
+                    showExportSheet = false
+                    onShareImages(document, targets, format)
+                }
             },
         )
     }

@@ -158,6 +158,7 @@ class MainViewModel(
                 autoDetectCrop = autoDetectCrop,
             )
             onCreated(docId)
+            triggerSilentOcr(docId)
         }
     }
 
@@ -169,6 +170,7 @@ class MainViewModel(
         if (captures.isEmpty()) return
         launchTracked(busyLabel = "Enhancing ${captures.size} page(s)...", errorTitle = "Add pages failed") {
             repository.appendCaptures(documentId, captures)
+            triggerSilentOcr(documentId)
         }
     }
 
@@ -198,6 +200,7 @@ class MainViewModel(
     ) {
         repository.updatePageEnhancement(documentId, pageId, quad, filter, rotationDegrees)
         onDone()
+        triggerSilentOcr(documentId)
     }
 
     fun applyFilterToDocument(
@@ -210,6 +213,13 @@ class MainViewModel(
     ) {
         repository.applyFilterToDocument(documentId, filter)
         onDone()
+        triggerSilentOcr(documentId)
+    }
+
+    private fun triggerSilentOcr(documentId: Long) {
+        viewModelScope.launch {
+            runCatching { repository.runOcrIfSearchable(documentId) }
+        }
     }
 
     fun movePage(documentId: Long, fromIndex: Int, toIndex: Int) = launchTracked(

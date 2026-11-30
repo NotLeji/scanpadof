@@ -43,6 +43,7 @@ import com.leji.scanpadof.data.DocumentHelpers
 import com.leji.scanpadof.data.FolderEntity
 import com.leji.scanpadof.data.PageEntity
 import com.leji.scanpadof.data.PdfQualityPreset
+import com.leji.scanpadof.engine.ImageExportFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +51,7 @@ fun ExportOcrSheet(
     document: DocumentEntity,
     activePage: PageEntity?,
     activePageNumber: Int,
+    pageCount: Int,
     folders: List<FolderEntity>,
     isBusy: Boolean,
     ocrProgress: String?,
@@ -59,11 +61,14 @@ fun ExportOcrSheet(
     onChangePreset: (PdfQualityPreset, Boolean) -> Unit,
     onRunOcr: () -> Unit,
     onSharePdf: () -> Unit,
+    onShareImages: (ImageExportFormat, Boolean) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
     val pageText = activePage?.ocrText.orEmpty()
+    val ocrChecked = activePage?.ocrLinesJson?.isNotBlank() == true
     var copiedFeedback by remember(activePage?.id, pageText) { mutableStateOf(false) }
+    var exportAllPages by remember(pageCount) { mutableStateOf(pageCount > 1) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showFolderDialog by remember { mutableStateOf(false) }
 
@@ -260,8 +265,13 @@ fun ExportOcrSheet(
                         )
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else {
+                        val fallbackMsg = if (ocrChecked) {
+                            "No text detected on this page — exported PDF and images still work."
+                        } else {
+                            "No text extracted for this page yet. Tap Run OCR to extract text or export directly as PDF/image."
+                        }
                         Text(
-                            text = pageText.ifBlank { "No text extracted for this page yet. Tap Run OCR to copy text into Word, Excel, or Outlook." },
+                            text = pageText.ifBlank { fallbackMsg },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (pageText.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
@@ -327,6 +337,73 @@ fun ExportOcrSheet(
                         .height(50.dp),
                 ) {
                     Text("Share / Email")
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "EXPORT AS IMAGE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (pageCount > 1) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TextButton(
+                                    onClick = { exportAllPages = false },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(28.dp),
+                                ) {
+                                    Text(
+                                        text = "Page $activePageNumber",
+                                        fontWeight = if (!exportAllPages) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { exportAllPages = true },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(28.dp),
+                                ) {
+                                    Text(
+                                        text = "All ($pageCount)",
+                                        fontWeight = if (exportAllPages) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ImageExportFormat.entries.forEach { fmt ->
+                            FilledTonalButton(
+                                onClick = { onShareImages(fmt, exportAllPages) },
+                                enabled = controlsEnabled && activePage != null,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp),
+                            ) {
+                                Text(fmt.label, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
             }
         }
