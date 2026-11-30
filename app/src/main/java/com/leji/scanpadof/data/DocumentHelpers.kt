@@ -31,7 +31,7 @@ object DocumentHelpers {
     }
 
     fun defaultOfficeTitle(nowMillis: Long = System.currentTimeMillis()): String {
-        val fmt = SimpleDateFormat("yyyy-MM-dd_Scan_HHmm", Locale.US)
+        val fmt = SimpleDateFormat("yyyy-MM-dd_'Scan'_HHmm", Locale.US)
         return fmt.format(Date(nowMillis))
     }
 

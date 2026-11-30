@@ -1,6 +1,7 @@
 package com.leji.scanpadof.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DocumentHelpersTest {
@@ -34,5 +35,11 @@ class DocumentHelpersTest {
         assertEquals("0 KB", DocumentHelpers.formatByteSize(0))
         assertEquals("480 KB", DocumentHelpers.formatByteSize(480 * 1024L))
         assertEquals("1.5 MB", DocumentHelpers.formatByteSize((1.5 * 1024 * 1024).toLong()))
+    }
+
+    @Test
+    fun defaultOfficeTitle_formatsWithoutIllegalPatternError() {
+        val title = DocumentHelpers.defaultOfficeTitle(1_700_000_000_000L)
+        assertTrue(Regex("""\d{4}-\d{2}-\d{2}_Scan_\d{4}""").matches(title))
     }
 }
