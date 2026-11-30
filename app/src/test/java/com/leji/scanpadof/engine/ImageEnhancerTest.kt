@@ -57,23 +57,23 @@ class ImageEnhancerTest {
 
     @Test
     fun magicColor_preservesColoredInkAndFlattensSharpShadow() {
-        val w = 180
-        val h = 180
+        val w = 200
+        val h = 200
         val pixels = IntArray(w * h) { idx ->
             val x = idx % w
-            if (x < 90) argb(130, 124, 102) else argb(220, 214, 198)
+            if (x < 100) argb(130, 124, 102) else argb(220, 214, 198)
         }
         // Blue signature stroke
-        for (y in 70..82) {
-            for (x in 110..150) {
+        for (y in 80..92) {
+            for (x in 120..165) {
                 pixels[y * w + x] = argb(40, 85, 200)
             }
         }
 
         ImageEnhancer.enhancePixels(pixels, w, h, ScanFilter.MAGIC_COLOR)
 
-        val shadowEdge = pixels[20 * w + 82]
-        val blueInk = pixels[76 * w + 130]
+        val shadowEdge = pixels[20 * w + 90]
+        val blueInk = pixels[86 * w + 140]
         val r = (blueInk ushr 16) and 0xFF
         val b = blueInk and 0xFF
         assertTrue("Shadow paper should whiten (>=245), got ${lum(shadowEdge)}", lum(shadowEdge) >= 245)

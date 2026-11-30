@@ -9,10 +9,13 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 
 /**
- * Lightweight thread-safe rotating file logger with operation timing and
- * main-thread stall detection (>=100ms) for performance diagnostics.
+ * Lightweight non-blocking rotating file logger with operation timing and
+ * main-thread stall detection (>=100ms). Writes are queued and flushed on a
+ * single background daemon thread so UI and worker threads never block on disk I/O.
  */
 object AppLogger {
     private const val PREFS_NAME = "scanpadof_log_prefs"
@@ -20,8 +23,15 @@ object AppLogger {
     private const val KEY_STALL_MONITOR = "log_stall_monitor"
     private const val MAX_LOG_BYTES = 1024L * 1024L
 
-    private val lock = Any()
+    private val fileLock = Any()
     private val timeFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    private val pendingLines = ConcurrentLinkedQueue<String>()
+    private val writerExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "scanpadof-logger").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
+    }
 
     @Volatile
     var isEnabled: Boolean = true
@@ -30,6 +40,9 @@ object AppLogger {
     @Volatile
     var isStallMonitorEnabled: Boolean = true
         private set
+
+    @Volatile
+    private var flushScheduled = false
 
     private var logsDir: File? = null
     private var appHeader: String = ""
@@ -55,9 +68,8 @@ object AppLogger {
         d("App", "Logger initialized (enabled=$isEnabled, stallMonitor=$isStallMonitorEnabled)")
     }
 
-    /** Test-friendly entry point without Android framework dependencies. */
     internal fun initForDirectory(dir: File, header: String = "") {
-        synchronized(lock) {
+        synchronized(fileLock) {
             dir.mkdirs()
             logsDir = dir
             appHeader = header
@@ -108,13 +120,13 @@ object AppLogger {
 
     fun d(tag: String, message: String) {
         if (!isEnabled) return
-        appendLine("D", tag, message)
+        enqueueLine("D", tag, message)
     }
 
     fun e(tag: String, message: String, error: Throwable? = null) {
         if (!isEnabled) return
         val suffix = error?.let { " | ${it::class.java.simpleName}: ${it.message}\n${it.stackTraceToString().take(800)}" }.orEmpty()
-        appendLine("E", tag, "$message$suffix")
+        enqueueLine("E", tag, "$message$suffix")
     }
 
     inline fun <T> trace(tag: String, op: String, block: () -> T): T {
@@ -154,45 +166,73 @@ object AppLogger {
         return "heap=${usedMb}/${maxMb}MB thr=${Thread.currentThread().name}"
     }
 
-    fun readTail(maxChars: Int = 16_000): String = synchronized(lock) {
-        val dir = logsDir ?: return ""
-        val current = File(dir, "scanpadof.log")
-        if (!current.exists()) return ""
-        val text = current.readText()
-        return if (text.length <= maxChars) text else "...(truncated)...\n" + text.takeLast(maxChars)
+    fun readTail(maxChars: Int = 16_000): String {
+        flushPendingToDisk()
+        return synchronized(fileLock) {
+            val dir = logsDir ?: return@synchronized ""
+            val current = File(dir, "scanpadof.log")
+            if (!current.exists()) return@synchronized ""
+            val text = current.readText()
+            if (text.length <= maxChars) text else "...(truncated)...\n" + text.takeLast(maxChars)
+        }
     }
 
-    fun logSizeBytes(): Long = synchronized(lock) {
-        val dir = logsDir ?: return 0L
-        val f1 = File(dir, "scanpadof.log")
-        val f2 = File(dir, "scanpadof.log.1")
-        (if (f1.exists()) f1.length() else 0L) + (if (f2.exists()) f2.length() else 0L)
+    fun logSizeBytes(): Long {
+        flushPendingToDisk()
+        return synchronized(fileLock) {
+            val dir = logsDir ?: return@synchronized 0L
+            val f1 = File(dir, "scanpadof.log")
+            val f2 = File(dir, "scanpadof.log.1")
+            (if (f1.exists()) f1.length() else 0L) + (if (f2.exists()) f2.length() else 0L)
+        }
     }
 
-    fun buildCombinedLogText(): String = synchronized(lock) {
-        val dir = logsDir ?: return appHeader
-        val prev = File(dir, "scanpadof.log.1")
-        val curr = File(dir, "scanpadof.log")
-        buildString {
-            if (appHeader.isNotEmpty()) append(appHeader)
-            if (prev.exists()) append(prev.readText())
-            if (curr.exists()) append(curr.readText())
-            if (!prev.exists() && !curr.exists()) appendLine("(no log entries recorded yet)")
+    fun buildCombinedLogText(): String {
+        flushPendingToDisk()
+        return synchronized(fileLock) {
+            val dir = logsDir ?: return@synchronized appHeader
+            val prev = File(dir, "scanpadof.log.1")
+            val curr = File(dir, "scanpadof.log")
+            buildString {
+                if (appHeader.isNotEmpty()) append(appHeader)
+                if (prev.exists()) append(prev.readText())
+                if (curr.exists()) append(curr.readText())
+                if (!prev.exists() && !curr.exists()) appendLine("(no log entries recorded yet)")
+            }
         }
     }
 
     fun clear() {
-        synchronized(lock) {
+        pendingLines.clear()
+        synchronized(fileLock) {
             val dir = logsDir ?: return
             File(dir, "scanpadof.log").delete()
             File(dir, "scanpadof.log.1").delete()
         }
     }
 
-    private fun appendLine(level: String, tag: String, msg: String) {
+    private fun enqueueLine(level: String, tag: String, msg: String) {
         val stamp = synchronized(timeFmt) { timeFmt.format(Date()) }
-        val line = "$stamp $level/$tag: $msg\n"
-        synchronized(lock) {
+        pendingLines.add("$stamp $level/$tag: $msg\n")
+        if (!flushScheduled) {
+            flushScheduled = true
+            writerExecutor.execute {
+                flushScheduled = false
+                flushPendingToDisk()
+            }
+        }
+    }
+
+    private fun flushPendingToDisk() {
+        if (pendingLines.isEmpty()) return
+        val batch = StringBuilder()
+        while (true) {
+            val line = pendingLines.poll() ?: break
+            batch.append(line)
+        }
+        if (batch.isEmpty()) return
+
+        synchronized(fileLock) {
             val dir = logsDir ?: return
             val file = File(dir, "scanpadof.log")
             if (file.exists() && file.length() > MAX_LOG_BYTES) {
@@ -203,7 +243,7 @@ object AppLogger {
             if (!file.exists() && appHeader.isNotEmpty()) {
                 file.appendText(appHeader)
             }
-            file.appendText(line)
+            file.appendText(batch.toString())
         }
     }
 }

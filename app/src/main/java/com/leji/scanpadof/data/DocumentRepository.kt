@@ -185,6 +185,8 @@ class DocumentRepository(
             val outDir = File(scansDir, "doc_$documentId").apply { mkdirs() }
             val newEnhanced = renderEnhancedFile(rawFile, outDir, quad, filter, rotationDegrees)
             val oldEnhancedPath = target.imagePath
+            val oldQuad = NormalizedQuad.fromJson(target.cropQuadJson) ?: NormalizedQuad.FULL
+            val geometryChanged = oldQuad != quad || target.rotationDegrees != rotationDegrees
             try {
                 dao.updatePages(
                     listOf(
@@ -194,8 +196,8 @@ class DocumentRepository(
                             cropQuadJson = quad.toJson(),
                             filterMode = filter.name,
                             rotationDegrees = rotationDegrees,
-                            ocrText = "",
-                            ocrLinesJson = "",
+                            ocrText = if (geometryChanged) "" else target.ocrText,
+                            ocrLinesJson = if (geometryChanged) "" else target.ocrLinesJson,
                         ),
                     ),
                 )
@@ -228,8 +230,6 @@ class DocumentRepository(
                         imagePath = enhanced.absolutePath,
                         rawImagePath = rawFile.absolutePath,
                         filterMode = filter.name,
-                        ocrText = "",
-                        ocrLinesJson = "",
                     )
                 }
                 dao.updatePages(updated)
@@ -357,10 +357,11 @@ class DocumentRepository(
         pages.forEachIndexed { idx, page ->
             onProgress(idx + 1, pages.size)
             if (page.ocrLinesJson.isEmpty()) {
+                val preClean = page.filter() == ScanFilter.ORIGINAL
                 val res = if (silentFallback) {
-                    runCatching { ocrEngine.recognizeFile(File(page.imagePath)) }.getOrNull()
+                    runCatching { ocrEngine.recognizeFile(File(page.imagePath), preClean = preClean) }.getOrNull()
                 } else {
-                    ocrEngine.recognizeFile(File(page.imagePath))
+                    ocrEngine.recognizeFile(File(page.imagePath), preClean = preClean)
                         ?: error("Unable to read page ${idx + 1} for OCR.")
                 }
                 if (res != null) {
@@ -497,31 +498,34 @@ class DocumentRepository(
             BitmapLoader.decodeOriented(rawFile, maxLongEdge = 2400, config = Bitmap.Config.ARGB_8888)
                 ?: error("Unable to read raw page image.")
         }
-        val warped = try {
-            AppLogger.trace("Enhance", "warp(${source.width}x${source.height}, rot=$rotationDegrees)") {
-                PerspectiveWarp.warpAndRotate(source, quad, rotationDegrees, maxLongEdge = 2400)
-            }
-        } finally {
-            source.recycle()
-        }
-        val enhanced = try {
-            AppLogger.trace("Enhance", "filter(${filter.name}, ${warped.width}x${warped.height})") {
-                ImageEnhancer.enhanceBitmap(warped, filter)
-            }
-        } finally {
-            warped.recycle()
-        }
+        var warped: Bitmap? = null
+        var enhanced: Bitmap? = null
         val outFile = File(outDir, "page_${UUID.randomUUID()}.jpg")
         try {
+            warped = AppLogger.trace("Enhance", "warp(${source.width}x${source.height}, rot=$rotationDegrees)") {
+                PerspectiveWarp.warpAndRotate(source, quad, rotationDegrees, maxLongEdge = 2400)
+            }
+            if (warped !== source) source.recycle()
+
+            enhanced = AppLogger.trace("Enhance", "filter(${filter.name}, ${warped.width}x${warped.height})") {
+                ImageEnhancer.enhanceBitmap(warped, filter)
+            }
+            if (enhanced !== warped) {
+                warped.recycle()
+                warped = null
+            }
+
             AppLogger.trace("Enhance", "jpegCompress(${enhanced.width}x${enhanced.height})") {
                 FileOutputStream(outFile).use { out ->
                     enhanced.compress(Bitmap.CompressFormat.JPEG, 92, out)
                 }
             }
+            return outFile
         } finally {
-            enhanced.recycle()
+            enhanced?.recycle()
+            if (warped != null && warped !== enhanced) warped.recycle()
+            if (source !== warped && source !== enhanced && !source.isRecycled) source.recycle()
         }
-        return outFile
     }
 
     private fun copyUriToDir(dir: File, uri: Uri, prefix: String = ""): File {

@@ -13,7 +13,10 @@ import com.leji.scanpadof.data.SortOrder
 import com.leji.scanpadof.engine.AppLogger
 import com.leji.scanpadof.engine.NormalizedQuad
 import com.leji.scanpadof.engine.ScanFilter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +52,7 @@ class MainViewModel(
     private val selectedFolderId = MutableStateFlow<Long?>(null)
     private val sortOrder = MutableStateFlow(SortOrder.RECENT)
     private val activeOps = MutableStateFlow<List<String>>(emptyList())
+    private val silentOcrJobs = mutableMapOf<Long, Job>()
     val errorState = MutableStateFlow<UiError?>(null)
     val ocrProgress = MutableStateFlow<String?>(null)
 
@@ -219,7 +223,9 @@ class MainViewModel(
     }
 
     private fun triggerSilentOcr(documentId: Long) {
-        viewModelScope.launch {
+        silentOcrJobs.remove(documentId)?.cancel()
+        silentOcrJobs[documentId] = viewModelScope.launch(Dispatchers.Default) {
+            delay(800L)
             runCatching {
                 AppLogger.traceSuspend("OCR", "silentOcr(doc=$documentId)") {
                     repository.runOcrIfSearchable(documentId)

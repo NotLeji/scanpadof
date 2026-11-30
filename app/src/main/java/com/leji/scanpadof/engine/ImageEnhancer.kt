@@ -1,29 +1,73 @@
 package com.leji.scanpadof.engine
 
 import android.graphics.Bitmap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * Pure-Kotlin CamScanner-style document enhancement engine.
- * Models local paper illumination via fast separable morphological closing (dilate -> erode),
- * removes shadows & color casts via per-channel division, suppresses bleed-through/grain,
- * and applies edge-aware unsharp masking.
+ * Uses precomputed tone LUTs, fixed-point integer math, multi-core strip parallelism,
+ * and a 3-row rolling unsharp buffer to minimize GC churn and runtime latency.
  */
 object ImageEnhancer {
 
+    private val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+    private val stripPool by lazy {
+        Executors.newFixedThreadPool(workerCount) { r ->
+            Thread(r, "scanpadof-enhance").apply { isDaemon = true }
+        }
+    }
+
+    private val MAGIC_LUT = IntArray(256) { lum ->
+        when {
+            lum >= 212 -> 255
+            lum <= 24 -> (lum * 0.55f).roundToInt()
+            else -> {
+                val t = (lum - 24f) / (212f - 24f)
+                val s = t * t * (3f - 2f * t)
+                (13f + s * 242f).roundToInt().coerceIn(0, 255)
+            }
+        }
+    }
+
+    private val CRISP_LUT = IntArray(256) { lum ->
+        when {
+            lum >= 200 -> 255
+            lum <= 135 -> 0
+            else -> {
+                val t = (lum - 135f) / 65f
+                val s = t * t * (3f - 2f * t)
+                (s * 255f).roundToInt().coerceIn(0, 255)
+            }
+        }
+    }
+
+    private val GRAY_LUT = IntArray(256) { lum ->
+        (((lum - 18) * 255) / 220).coerceIn(0, 255)
+    }
+
+    /**
+     * Enhances [source]. Mutates [source] in place when it is already a mutable ARGB_8888
+     * bitmap to avoid duplicating large ~16MB buffers.
+     */
     fun enhanceBitmap(source: Bitmap, filter: ScanFilter): Bitmap {
         if (filter == ScanFilter.ORIGINAL) {
-            return source.copy(Bitmap.Config.ARGB_8888, false)
+            return if (source.config == Bitmap.Config.ARGB_8888) source else source.copy(Bitmap.Config.ARGB_8888, false)
         }
         val w = source.width
         val h = source.height
         val pixels = IntArray(w * h)
         source.getPixels(pixels, 0, w, 0, 0, w, h)
         enhancePixels(pixels, w, h, filter)
-        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
-            setPixels(pixels, 0, w, 0, 0, w, h)
+        val out = if (source.isMutable && source.config == Bitmap.Config.ARGB_8888) {
+            source
+        } else {
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         }
+        out.setPixels(pixels, 0, w, 0, 0, w, h)
+        return out
     }
 
     /** In-place ARGB pixel enhancement. Pure Kotlin so JVM unit tests run without Robolectric. */
@@ -47,26 +91,72 @@ object ImageEnhancer {
         smoothGrid3x3(bgG, dsW, dsH)
         smoothGrid3x3(bgB, dsW, dsH)
 
-        val lumaOut = IntArray(width * height)
-        val stepX = (dsW - 1).toFloat() / (width - 1).coerceAtLeast(1)
-        val stepY = (dsH - 1).toFloat() / (height - 1).coerceAtLeast(1)
+        val stepXFixed = ((dsW - 1) shl 16) / (width - 1).coerceAtLeast(1)
+        val stepYFixed = ((dsH - 1) shl 16) / (height - 1).coerceAtLeast(1)
 
-        for (y in 0 until height) {
-            val gy = (y * stepY).coerceIn(0f, (dsH - 1).toFloat())
-            val y0 = gy.toInt().coerceAtMost(dsH - 1)
-            val y1 = (y0 + 1).coerceAtMost(dsH - 1)
-            val fy = gy - y0
+        if (workerCount > 1 && height >= 120 && width * height >= 32_768) {
+            val latch = CountDownLatch(workerCount)
+            val rowsPerStrip = (height + workerCount - 1) / workerCount
+            for (s in 0 until workerCount) {
+                val yStart = s * rowsPerStrip
+                val yEnd = minOf(height, yStart + rowsPerStrip)
+                if (yStart >= yEnd) {
+                    latch.countDown()
+                    continue
+                }
+                stripPool.execute {
+                    try {
+                        enhanceStrip(pixels, width, yStart, yEnd, dsW, dsH, bgR, bgG, bgB, stepXFixed, stepYFixed, filter)
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+            }
+            latch.await()
+        } else {
+            enhanceStrip(pixels, width, 0, height, dsW, dsH, bgR, bgG, bgB, stepXFixed, stepYFixed, filter)
+        }
+
+        if (width >= 3 && height >= 3) {
+            val sharpFixed = if (filter == ScanFilter.CRISP_BW) 64 else 108 // 0.25x / 0.42x in 8-bit fixed-point
+            applyEdgeAwareUnsharpRolling(pixels, width, height, sharpFixed)
+        }
+    }
+
+    private fun enhanceStrip(
+        pixels: IntArray,
+        width: Int,
+        yStart: Int,
+        yEnd: Int,
+        dsW: Int,
+        dsH: Int,
+        bgR: IntArray,
+        bgG: IntArray,
+        bgB: IntArray,
+        stepXFixed: Int,
+        stepYFixed: Int,
+        filter: ScanFilter,
+    ) {
+        val maxGx = dsW - 1
+        val maxGy = dsH - 1
+        for (y in yStart until yEnd) {
+            val gyFixed = y * stepYFixed
+            val y0 = (gyFixed ushr 16).coerceAtMost(maxGy)
+            val y1 = (y0 + 1).coerceAtMost(maxGy)
+            val fy = (gyFixed ushr 8) and 0xFF
             val row = y * width
+            val bgRow0 = y0 * dsW
+            val bgRow1 = y1 * dsW
 
             for (x in 0 until width) {
-                val gx = (x * stepX).coerceIn(0f, (dsW - 1).toFloat())
-                val x0 = gx.toInt().coerceAtMost(dsW - 1)
-                val x1 = (x0 + 1).coerceAtMost(dsW - 1)
-                val fx = gx - x0
+                val gxFixed = x * stepXFixed
+                val x0 = (gxFixed ushr 16).coerceAtMost(maxGx)
+                val x1 = (x0 + 1).coerceAtMost(maxGx)
+                val fx = (gxFixed ushr 8) and 0xFF
 
-                val estR = bilerp(bgR, dsW, x0, y0, x1, y1, fx, fy).coerceAtLeast(48)
-                val estG = bilerp(bgG, dsW, x0, y0, x1, y1, fx, fy).coerceAtLeast(48)
-                val estB = bilerp(bgB, dsW, x0, y0, x1, y1, fx, fy).coerceAtLeast(48)
+                val estR = bilerpFixed(bgR, bgRow0, bgRow1, x0, x1, fx, fy).coerceAtLeast(48)
+                val estG = bilerpFixed(bgG, bgRow0, bgRow1, x0, x1, fx, fy).coerceAtLeast(48)
+                val estB = bilerpFixed(bgB, bgRow0, bgRow1, x0, x1, fx, fy).coerceAtLeast(48)
 
                 val c = pixels[row + x]
                 val r = (c ushr 16) and 0xFF
@@ -78,49 +168,58 @@ object ImageEnhancer {
                 val nb = ((b * 255) / estB).coerceIn(0, 255)
                 val lum = (77 * nr + 150 * ng + 29 * nb) ushr 8
 
-                when (filter) {
+                pixels[row + x] = when (filter) {
                     ScanFilter.MAGIC_COLOR -> {
-                        val chroma = maxOf(nr, ng, nb) - minOf(nr, ng, nb)
-                        if (lum >= 212 && chroma <= 28) {
-                            pixels[row + x] = -0x1 // 0xFFFFFFFF pure paper white
-                            lumaOut[row + x] = 255
+                        val maxC = maxOf(nr, ng, nb)
+                        val minC = minOf(nr, ng, nb)
+                        if (lum >= 212 && maxC - minC <= 28) {
+                            -0x1
                         } else {
-                            val targetLum = magicToneCurve(lum)
-                            val scale = if (lum > 0) targetLum.toFloat() / lum.toFloat() else 0f
-                            val sr = nr * scale
-                            val sg = ng * scale
-                            val sb = nb * scale
-                            val mean = (sr + sg + sb) / 3f
-                            val sat = 1.28f
-                            val outR = (mean + (sr - mean) * sat).roundToInt().coerceIn(0, 255)
-                            val outG = (mean + (sg - mean) * sat).roundToInt().coerceIn(0, 255)
-                            val outB = (mean + (sb - mean) * sat).roundToInt().coerceIn(0, 255)
-                            pixels[row + x] = (0xFF shl 24) or (outR shl 16) or (outG shl 8) or outB
-                            lumaOut[row + x] = targetLum
+                            val targetLum = MAGIC_LUT[lum]
+                            val scaleFixed = if (lum > 0) (targetLum shl 8) / lum else 0
+                            val sr = (nr * scaleFixed) ushr 8
+                            val sg = (ng * scaleFixed) ushr 8
+                            val sb = (nb * scaleFixed) ushr 8
+                            val mean = (sr + sg + sb) / 3
+                            val outR = (mean + (((sr - mean) * 328) shr 8)).coerceIn(0, 255)
+                            val outG = (mean + (((sg - mean) * 328) shr 8)).coerceIn(0, 255)
+                            val outB = (mean + (((sb - mean) * 328) shr 8)).coerceIn(0, 255)
+                            (0xFF shl 24) or (outR shl 16) or (outG shl 8) or outB
                         }
                     }
 
                     ScanFilter.CRISP_BW -> {
-                        val bw = crispBwCurve(lum)
-                        pixels[row + x] = (0xFF shl 24) or (bw shl 16) or (bw shl 8) or bw
-                        lumaOut[row + x] = bw
+                        val bw = CRISP_LUT[lum]
+                        (0xFF shl 24) or (bw shl 16) or (bw shl 8) or bw
                     }
 
                     ScanFilter.GRAYSCALE -> {
-                        val gray = (((lum - 18) * 255) / 220).coerceIn(0, 255)
-                        pixels[row + x] = (0xFF shl 24) or (gray shl 16) or (gray shl 8) or gray
-                        lumaOut[row + x] = gray
+                        val gray = GRAY_LUT[lum]
+                        (0xFF shl 24) or (gray shl 16) or (gray shl 8) or gray
                     }
 
-                    ScanFilter.ORIGINAL -> Unit
+                    ScanFilter.ORIGINAL -> c
                 }
             }
         }
+    }
 
-        if (width >= 3 && height >= 3) {
-            val sharpAmount = if (filter == ScanFilter.CRISP_BW) 0.25f else 0.42f
-            applyEdgeAwareUnsharp(pixels, lumaOut, width, height, sharpAmount)
-        }
+    private fun bilerpFixed(
+        grid: IntArray,
+        row0: Int,
+        row1: Int,
+        x0: Int,
+        x1: Int,
+        fx: Int,
+        fy: Int,
+    ): Int {
+        val v00 = grid[row0 + x0]
+        val v10 = grid[row0 + x1]
+        val v01 = grid[row1 + x0]
+        val v11 = grid[row1 + x1]
+        val top = v00 + (((v10 - v00) * fx) shr 8)
+        val bot = v01 + (((v11 - v01) * fx) shr 8)
+        return top + (((bot - top) * fy) shr 8)
     }
 
     private fun downsampleBrightEnvelope(
@@ -160,7 +259,6 @@ object ImageEnhancer {
         }
     }
 
-    /** Separable morphological closing: dilate (max) then erode (min) in O(W*H) via monotonic deque. */
     private fun morphClose2D(data: IntArray, w: Int, h: Int, radius: Int) {
         val tmp = IntArray(w * h)
         val deque = IntArray(maxOf(w, h))
@@ -231,54 +329,43 @@ object ImageEnhancer {
         }
     }
 
-    private fun bilerp(grid: IntArray, cols: Int, x0: Int, y0: Int, x1: Int, y1: Int, fx: Float, fy: Float): Int {
-        val v00 = grid[y0 * cols + x0]
-        val v10 = grid[y0 * cols + x1]
-        val v01 = grid[y1 * cols + x0]
-        val v11 = grid[y1 * cols + x1]
-        val top = v00 + (v10 - v00) * fx
-        val bot = v01 + (v11 - v01) * fx
-        return (top + (bot - top) * fy).roundToInt()
-    }
+    /** 3-row rolling luma unsharp mask (~28KB vs 16MB full-image buffer). */
+    private fun applyEdgeAwareUnsharpRolling(pixels: IntArray, w: Int, h: Int, amountFixed: Int) {
+        var rowPrev = IntArray(w)
+        var rowCurr = IntArray(w)
+        var rowNext = IntArray(w)
+        fillLumaRow(pixels, w, 0, rowPrev)
+        fillLumaRow(pixels, w, 1, rowCurr)
 
-    private fun magicToneCurve(lum: Int): Int {
-        if (lum >= 212) return 255
-        if (lum <= 24) return (lum * 0.55f).roundToInt()
-        val t = (lum - 24f) / (212f - 24f)
-        val s = t * t * (3f - 2f * t)
-        return (13f + s * 242f).roundToInt().coerceIn(0, 255)
-    }
-
-    private fun crispBwCurve(lum: Int): Int {
-        if (lum >= 200) return 255
-        if (lum <= 135) return 0
-        val t = (lum - 135f) / 65f
-        val s = t * t * (3f - 2f * t)
-        return (s * 255f).roundToInt().coerceIn(0, 255)
-    }
-
-    private fun applyEdgeAwareUnsharp(pixels: IntArray, luma: IntArray, w: Int, h: Int, amount: Float) {
         for (y in 1 until h - 1) {
-            val row = y * w
+            fillLumaRow(pixels, w, y + 1, rowNext)
+            val rowOffset = y * w
             for (x in 1 until w - 1) {
-                val center = luma[row + x]
-                val avg = (
-                    luma[row - w + x] +
-                        luma[row + x - 1] +
-                        luma[row + x + 1] +
-                        luma[row + w + x]
-                    ) ushr 2
+                val center = rowCurr[x]
+                val avg = (rowPrev[x] + rowCurr[x - 1] + rowCurr[x + 1] + rowNext[x]) ushr 2
                 val diff = center - avg
                 if (abs(diff) < 8) continue
-                val delta = (diff * amount).roundToInt()
+                val delta = (diff * amountFixed) shr 8
                 if (delta == 0) continue
 
-                val c = pixels[row + x]
+                val c = pixels[rowOffset + x]
                 val r = (((c ushr 16) and 0xFF) + delta).coerceIn(0, 255)
                 val g = (((c ushr 8) and 0xFF) + delta).coerceIn(0, 255)
                 val b = ((c and 0xFF) + delta).coerceIn(0, 255)
-                pixels[row + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                pixels[rowOffset + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
             }
+            val tmp = rowPrev
+            rowPrev = rowCurr
+            rowCurr = rowNext
+            rowNext = tmp
+        }
+    }
+
+    private fun fillLumaRow(pixels: IntArray, w: Int, y: Int, dst: IntArray) {
+        val offset = y * w
+        for (x in 0 until w) {
+            val c = pixels[offset + x]
+            dst[x] = (((c ushr 16) and 0xFF) * 77 + ((c ushr 8) and 0xFF) * 150 + (c and 0xFF) * 29) ushr 8
         }
     }
 }

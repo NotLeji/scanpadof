@@ -15,9 +15,15 @@ object PerspectiveWarp {
         rotationDegrees: Int = 0,
         maxLongEdge: Int = 2400,
     ): Bitmap {
+        val clamped = quad.clamped()
+        val normRot = ((rotationDegrees % 360) + 360) % 360
+        if (clamped.isFullFrame() && normRot == 0 && maxOf(source.width, source.height) <= maxLongEdge) {
+            return source
+        }
+
         val sw = source.width.toFloat()
         val sh = source.height.toFloat()
-        val srcPts = quad.clamped().toPointsArray(sw, sh)
+        val srcPts = clamped.toPointsArray(sw, sh)
 
         val topW = hypot(srcPts[2] - srcPts[0], srcPts[3] - srcPts[1])
         val bottomW = hypot(srcPts[4] - srcPts[6], srcPts[5] - srcPts[7])
@@ -45,7 +51,6 @@ object PerspectiveWarp {
             Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG),
         )
 
-        val normRot = ((rotationDegrees % 360) + 360) % 360
         if (normRot == 0) return warped
 
         val rotMatrix = Matrix().apply { postRotate(normRot.toFloat()) }

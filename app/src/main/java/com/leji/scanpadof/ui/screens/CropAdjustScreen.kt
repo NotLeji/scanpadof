@@ -126,9 +126,10 @@ fun CropAdjustScreen(
             AppLogger.trace("CropUI", "enhancePreview(${selectedFilter.name})") {
                 val warped = PerspectiveWarp.warpAndRotate(src, quad, rotationDegrees, maxLongEdge = 1000)
                 try {
-                    ImageEnhancer.enhanceBitmap(warped, selectedFilter)
+                    val out = ImageEnhancer.enhanceBitmap(warped, selectedFilter)
+                    if (out === src) src.copy(Bitmap.Config.ARGB_8888, false) else out
                 } finally {
-                    warped.recycle()
+                    if (warped !== src) warped.recycle()
                 }
             }
         }
