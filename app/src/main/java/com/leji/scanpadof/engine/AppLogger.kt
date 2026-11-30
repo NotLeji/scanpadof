@@ -181,10 +181,12 @@ object AppLogger {
         }
     }
 
-    fun clear() = synchronized(lock) {
-        val dir = logsDir ?: return
-        File(dir, "scanpadof.log").delete()
-        File(dir, "scanpadof.log.1").delete()
+    fun clear() {
+        synchronized(lock) {
+            val dir = logsDir ?: return
+            File(dir, "scanpadof.log").delete()
+            File(dir, "scanpadof.log.1").delete()
+        }
     }
 
     private fun appendLine(level: String, tag: String, msg: String) {
