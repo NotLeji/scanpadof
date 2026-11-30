@@ -1,7 +1,6 @@
 package com.leji.scanpadof.engine
 
-import org.json.JSONArray
-import org.json.JSONObject
+import java.util.Locale
 
 enum class ScanFilter(val label: String) {
     MAGIC_COLOR("Magic Color"),
@@ -51,38 +50,31 @@ data class NormalizedQuad(
         blX * width, blY * height,
     )
 
-    fun toJson(): String = JSONObject().apply {
-        put(
-            "pts",
-            JSONArray().apply {
-                put(tlX.toDouble()); put(tlY.toDouble())
-                put(trX.toDouble()); put(trY.toDouble())
-                put(brX.toDouble()); put(brY.toDouble())
-                put(blX.toDouble()); put(blY.toDouble())
-            },
-        )
-    }.toString()
+    fun toJson(): String = String.format(
+        Locale.US,
+        "{\"pts\":[%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f]}",
+        tlX, tlY, trX, trY, brX, brY, blX, blY,
+    )
 
     companion object {
+        private val floatRegex = Regex("[-+]?[0-9]*\\.?[0-9]+(?:[eE][-+]?[0-9]+)?")
         val FULL = NormalizedQuad(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f)
         val DEFAULT_INSET = NormalizedQuad(0.06f, 0.06f, 0.94f, 0.06f, 0.94f, 0.94f, 0.06f, 0.94f)
 
         fun fromJson(json: String): NormalizedQuad? {
             if (json.isBlank()) return null
-            return runCatching {
-                val arr = JSONObject(json).getJSONArray("pts")
-                if (arr.length() != 8) return null
-                NormalizedQuad(
-                    tlX = arr.getDouble(0).toFloat(),
-                    tlY = arr.getDouble(1).toFloat(),
-                    trX = arr.getDouble(2).toFloat(),
-                    trY = arr.getDouble(3).toFloat(),
-                    brX = arr.getDouble(4).toFloat(),
-                    brY = arr.getDouble(5).toFloat(),
-                    blX = arr.getDouble(6).toFloat(),
-                    blY = arr.getDouble(7).toFloat(),
-                ).clamped()
-            }.getOrNull()
+            val nums = floatRegex.findAll(json).mapNotNull { it.value.toFloatOrNull() }.toList()
+            if (nums.size != 8) return null
+            return NormalizedQuad(
+                tlX = nums[0],
+                tlY = nums[1],
+                trX = nums[2],
+                trY = nums[3],
+                brX = nums[4],
+                brY = nums[5],
+                blX = nums[6],
+                blY = nums[7],
+            ).clamped()
         }
     }
 }
