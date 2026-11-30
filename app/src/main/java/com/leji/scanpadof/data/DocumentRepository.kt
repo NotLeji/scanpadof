@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.room3.withWriteTransaction
+import com.leji.scanpadof.engine.AppLogger
 import com.leji.scanpadof.engine.BitmapLoader
 import com.leji.scanpadof.engine.DocumentDetector
 import com.leji.scanpadof.engine.ImageEnhancer
@@ -409,12 +410,14 @@ class DocumentRepository(
         val safeName = DocumentHelpers.sanitizeFileName(doc.title)
         val outFile = File(pdfsDir, "${safeName}_${doc.id}.pdf")
 
-        pdfBuilder.buildPdf(
-            pages = pages,
-            preset = doc.preset(),
-            includeSearchableOcr = doc.searchablePdf,
-            outputFile = outFile,
-        )
+        AppLogger.trace("Repo", "rebuildPdf(doc=$documentId, pages=${pages.size}, preset=${doc.qualityPreset}, ocr=${doc.searchablePdf})") {
+            pdfBuilder.buildPdf(
+                pages = pages,
+                preset = doc.preset(),
+                includeSearchableOcr = doc.searchablePdf,
+                outputFile = outFile,
+            )
+        }
 
         if (doc.pdfPath.isNotEmpty() && doc.pdfPath != outFile.absolutePath) {
             File(doc.pdfPath).delete()
@@ -444,25 +447,33 @@ class DocumentRepository(
     )
 
     private fun materializeCapture(dir: File, input: CapturedPageInput): ProcessedPageFiles {
-        val rawFile = when {
-            input.rawFile != null && input.rawFile.exists() -> {
-                val dest = File(dir, "raw_${UUID.randomUUID()}.jpg")
-                if (!input.rawFile.renameTo(dest)) {
-                    input.rawFile.copyTo(dest, overwrite = true)
-                    input.rawFile.delete()
+        val rawFile = AppLogger.trace("Repo", "materializeRaw(hasFile=${input.rawFile != null})") {
+            when {
+                input.rawFile != null && input.rawFile.exists() -> {
+                    val dest = File(dir, "raw_${UUID.randomUUID()}.jpg")
+                    if (!input.rawFile.renameTo(dest)) {
+                        input.rawFile.copyTo(dest, overwrite = true)
+                        input.rawFile.delete()
+                    }
+                    dest
                 }
-                dest
+                input.uri != null -> copyUriToDir(dir, input.uri, prefix = "raw_")
+                else -> error("Missing image source")
             }
-            input.uri != null -> copyUriToDir(dir, input.uri, prefix = "raw_")
-            else -> error("Missing image source")
         }
 
-        val rawBitmap = BitmapLoader.decodeOriented(rawFile, maxLongEdge = 2400, config = Bitmap.Config.ARGB_8888)
-            ?: error("Unable to decode captured image.")
-        val quad = try {
-            input.quad ?: DocumentDetector.detectFromBitmap(rawBitmap)
-        } finally {
-            rawBitmap.recycle()
+        val quad = input.quad ?: run {
+            val rawBitmap = AppLogger.trace("Repo", "decodeForDetect") {
+                BitmapLoader.decodeOriented(rawFile, maxLongEdge = 2400, config = Bitmap.Config.ARGB_8888)
+                    ?: error("Unable to decode captured image.")
+            }
+            try {
+                AppLogger.trace("Repo", "detectQuad(${rawBitmap.width}x${rawBitmap.height})") {
+                    DocumentDetector.detectFromBitmap(rawBitmap)
+                }
+            } finally {
+                rawBitmap.recycle()
+            }
         }
 
         val enhancedFile = renderEnhancedFile(
@@ -482,22 +493,30 @@ class DocumentRepository(
         filter: ScanFilter,
         rotationDegrees: Int,
     ): File {
-        val source = BitmapLoader.decodeOriented(rawFile, maxLongEdge = 2400, config = Bitmap.Config.ARGB_8888)
-            ?: error("Unable to read raw page image.")
+        val source = AppLogger.trace("Enhance", "decodeRaw(${rawFile.length() / 1024}KB)") {
+            BitmapLoader.decodeOriented(rawFile, maxLongEdge = 2400, config = Bitmap.Config.ARGB_8888)
+                ?: error("Unable to read raw page image.")
+        }
         val warped = try {
-            PerspectiveWarp.warpAndRotate(source, quad, rotationDegrees, maxLongEdge = 2400)
+            AppLogger.trace("Enhance", "warp(${source.width}x${source.height}, rot=$rotationDegrees)") {
+                PerspectiveWarp.warpAndRotate(source, quad, rotationDegrees, maxLongEdge = 2400)
+            }
         } finally {
             source.recycle()
         }
         val enhanced = try {
-            ImageEnhancer.enhanceBitmap(warped, filter)
+            AppLogger.trace("Enhance", "filter(${filter.name}, ${warped.width}x${warped.height})") {
+                ImageEnhancer.enhanceBitmap(warped, filter)
+            }
         } finally {
             warped.recycle()
         }
         val outFile = File(outDir, "page_${UUID.randomUUID()}.jpg")
         try {
-            FileOutputStream(outFile).use { out ->
-                enhanced.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            AppLogger.trace("Enhance", "jpegCompress(${enhanced.width}x${enhanced.height})") {
+                FileOutputStream(outFile).use { out ->
+                    enhanced.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                }
             }
         } finally {
             enhanced.recycle()

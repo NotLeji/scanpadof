@@ -25,6 +25,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.leji.scanpadof.data.PageEntity
+import com.leji.scanpadof.engine.AppLogger
 import com.leji.scanpadof.engine.ImageExportFormat
 import com.leji.scanpadof.engine.NormalizedQuad
 import com.leji.scanpadof.engine.ScannerLauncher
@@ -34,6 +35,7 @@ import com.leji.scanpadof.ui.screens.CropAdjustScreen
 import com.leji.scanpadof.ui.screens.DocumentEditorScreen
 import com.leji.scanpadof.ui.screens.EditorDocLoadState
 import com.leji.scanpadof.ui.screens.LibraryScreen
+import com.leji.scanpadof.ui.screens.LogSettingsSheet
 import com.leji.scanpadof.ui.theme.ScanPadofTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
@@ -67,6 +69,26 @@ class MainActivity : ComponentActivity() {
 
                 var pendingAction by rememberSaveable { mutableStateOf(TARGET_NEW) }
                 var pendingDocId by rememberSaveable { mutableLongStateOf(-1L) }
+                var showLogSettings by rememberSaveable { mutableStateOf(false) }
+
+                val saveLogLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument("text/plain"),
+                ) { uri ->
+                    if (uri == null) return@rememberLauncherForActivityResult
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                val text = AppLogger.buildCombinedLogText()
+                                contentResolver.openOutputStream(uri)?.use { out ->
+                                    out.write(text.toByteArray(Charsets.UTF_8))
+                                } ?: error("Unable to open destination file.")
+                            }
+                        }.onFailure { err ->
+                            AppLogger.e("Settings", "Save log file failed", err)
+                            vm.reportError("Save log failed", err.message ?: "Unable to write log file.")
+                        }
+                    }
+                }
 
                 val scannerResultLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -170,6 +192,7 @@ class MainActivity : ComponentActivity() {
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                                 )
                             },
+                            onOpenLogSettings = { showLogSettings = true },
                             onDismissError = vm::clearError,
                         )
                     }
@@ -263,6 +286,31 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+                }
+
+                if (showLogSettings) {
+                    LogSettingsSheet(
+                        onDismiss = { showLogSettings = false },
+                        onSaveLogFile = {
+                            saveLogLauncher.launch("scanpadof_log_${System.currentTimeMillis()}.txt")
+                        },
+                        onShareLog = {
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    ShareHelper.prepareLogShareIntent(
+                                        this@MainActivity,
+                                        AppLogger.buildCombinedLogText(),
+                                        "scanpadof_log_${System.currentTimeMillis()}.txt",
+                                    )
+                                }.mapCatching { intent ->
+                                    ShareHelper.launchChooser(this@MainActivity, intent, "Share Diagnostic Log").getOrThrow()
+                                }
+                                res.onFailure { err ->
+                                    vm.reportError("Share log failed", err.message ?: "Unable to share log.")
+                                }
+                            }
+                        },
+                    )
                 }
             }
         }

@@ -82,15 +82,20 @@ class OcrEngine {
     }
 
     suspend fun recognizeFile(file: File): PageOcrResult? {
-        val raw = BitmapLoader.decodeOriented(file, maxLongEdge = 1600, config = Bitmap.Config.ARGB_8888)
-            ?: return null
+        val raw = AppLogger.trace("OCR", "decode(${file.length() / 1024}KB)") {
+            BitmapLoader.decodeOriented(file, maxLongEdge = 1600, config = Bitmap.Config.ARGB_8888)
+        } ?: return null
         val cleaned = try {
-            ImageEnhancer.enhanceBitmap(raw, ScanFilter.GRAYSCALE)
+            AppLogger.trace("OCR", "preCleanGrayscale(${raw.width}x${raw.height})") {
+                ImageEnhancer.enhanceBitmap(raw, ScanFilter.GRAYSCALE)
+            }
         } finally {
             raw.recycle()
         }
         return try {
-            val visionText = recognizer.process(InputImage.fromBitmap(cleaned, 0)).await()
+            val visionText = AppLogger.traceSuspend("OCR", "mlkitProcess(${cleaned.width}x${cleaned.height})") {
+                recognizer.process(InputImage.fromBitmap(cleaned, 0)).await()
+            }
             val rawLines = visionText.textBlocks.flatMap { block ->
                 block.lines.mapNotNull { line ->
                     val box = line.boundingBox ?: return@mapNotNull null
@@ -105,6 +110,7 @@ class OcrEngine {
             }
             val ordered = OcrPostProcess.sortReadingOrder(rawLines)
             val fullText = ordered.joinToString("\n") { it.text }.trim().ifBlank { visionText.text.trim() }
+            AppLogger.d("OCR", "recognized lines=${ordered.size}, chars=${fullText.length}")
             PageOcrResult(
                 imageWidth = cleaned.width.coerceAtLeast(1),
                 imageHeight = cleaned.height.coerceAtLeast(1),

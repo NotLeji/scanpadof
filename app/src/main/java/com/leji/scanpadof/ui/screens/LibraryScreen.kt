@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -90,6 +91,7 @@ fun LibraryScreen(
     onDeleteDocument: (Long) -> Unit,
     onScanClick: () -> Unit,
     onImportClick: () -> Unit,
+    onOpenLogSettings: () -> Unit,
     onDismissError: () -> Unit,
 ) {
     var showNewFolderDialog by remember { mutableStateOf(false) }
@@ -124,6 +126,12 @@ fun LibraryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        IconButton(onClick = onOpenLogSettings) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = "Log Settings",
+                            )
+                        }
                         IconButton(onClick = onToggleTheme) {
                             Icon(
                                 imageVector = if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,

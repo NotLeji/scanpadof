@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.leji.scanpadof.data.PageEntity
+import com.leji.scanpadof.engine.AppLogger
 import com.leji.scanpadof.engine.BitmapLoader
 import com.leji.scanpadof.engine.DocumentDetector
 import com.leji.scanpadof.engine.ImageEnhancer
@@ -104,12 +105,16 @@ fun CropAdjustScreen(
 
     LaunchedEffect(rawPath) {
         val decoded = withContext(Dispatchers.IO) {
-            BitmapLoader.decodeOriented(File(rawPath), maxLongEdge = 1600, config = Bitmap.Config.ARGB_8888)
+            AppLogger.trace("CropUI", "decodeRawPreview") {
+                BitmapLoader.decodeOriented(File(rawPath), maxLongEdge = 1600, config = Bitmap.Config.ARGB_8888)
+            }
         }
         rawBitmap = decoded
         if (decoded != null && page.cropQuadJson.isBlank()) {
             quad = withContext(Dispatchers.Default) {
-                DocumentDetector.detectFromBitmap(decoded)
+                AppLogger.trace("CropUI", "autoDetectQuad") {
+                    DocumentDetector.detectFromBitmap(decoded)
+                }
             }
         }
     }
@@ -118,11 +123,13 @@ fun CropAdjustScreen(
         val src = rawBitmap ?: return@LaunchedEffect
         if (!previewMode) return@LaunchedEffect
         previewBitmap = withContext(Dispatchers.Default) {
-            val warped = PerspectiveWarp.warpAndRotate(src, quad, rotationDegrees, maxLongEdge = 1000)
-            try {
-                ImageEnhancer.enhanceBitmap(warped, selectedFilter)
-            } finally {
-                warped.recycle()
+            AppLogger.trace("CropUI", "enhancePreview(${selectedFilter.name})") {
+                val warped = PerspectiveWarp.warpAndRotate(src, quad, rotationDegrees, maxLongEdge = 1000)
+                try {
+                    ImageEnhancer.enhanceBitmap(warped, selectedFilter)
+                } finally {
+                    warped.recycle()
+                }
             }
         }
     }

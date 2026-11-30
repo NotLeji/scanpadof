@@ -10,6 +10,7 @@ import com.leji.scanpadof.data.DocumentRepository
 import com.leji.scanpadof.data.FolderEntity
 import com.leji.scanpadof.data.PdfQualityPreset
 import com.leji.scanpadof.data.SortOrder
+import com.leji.scanpadof.engine.AppLogger
 import com.leji.scanpadof.engine.NormalizedQuad
 import com.leji.scanpadof.engine.ScanFilter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -116,6 +117,7 @@ class MainViewModel(
             try {
                 block()
             } catch (t: Throwable) {
+                AppLogger.e("ViewModel", "$errorTitle ($busyLabel)", t)
                 errorState.value = UiError(
                     title = errorTitle,
                     message = t.message ?: "Unexpected error occurred.",
@@ -218,7 +220,13 @@ class MainViewModel(
 
     private fun triggerSilentOcr(documentId: Long) {
         viewModelScope.launch {
-            runCatching { repository.runOcrIfSearchable(documentId) }
+            runCatching {
+                AppLogger.traceSuspend("OCR", "silentOcr(doc=$documentId)") {
+                    repository.runOcrIfSearchable(documentId)
+                }
+            }.onFailure { err ->
+                AppLogger.e("OCR", "silentOcr failed(doc=$documentId)", err)
+            }
         }
     }
 

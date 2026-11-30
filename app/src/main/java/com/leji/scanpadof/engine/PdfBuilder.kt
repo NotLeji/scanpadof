@@ -29,13 +29,15 @@ class PdfBuilder {
 
         var writtenPages = 0
         try {
-            pages.forEach { pageEntity ->
+            pages.forEachIndexed { idx, pageEntity ->
                 val imgFile = File(pageEntity.imagePath)
-                val decoded = BitmapLoader.decodeOriented(
-                    file = imgFile,
-                    maxLongEdge = preset.maxLongEdgePx,
-                    config = Bitmap.Config.ARGB_8888,
-                ) ?: return@forEach
+                val decoded = AppLogger.trace("Pdf", "decodePage${idx + 1}(${preset.maxLongEdgePx}px)") {
+                    BitmapLoader.decodeOriented(
+                        file = imgFile,
+                        maxLongEdge = preset.maxLongEdgePx,
+                        config = Bitmap.Config.ARGB_8888,
+                    )
+                } ?: return@forEachIndexed
 
                 try {
                     writtenPages++
@@ -83,8 +85,10 @@ class PdfBuilder {
             }
 
             check(writtenPages > 0) { "No readable page images to export." }
-            FileOutputStream(tempFile).use { out ->
-                pdfDocument.writeTo(out)
+            AppLogger.trace("Pdf", "writePdf(pages=$writtenPages)") {
+                FileOutputStream(tempFile).use { out ->
+                    pdfDocument.writeTo(out)
+                }
             }
             if (outputFile.exists() && !outputFile.delete()) {
                 error("Could not replace existing PDF: ${outputFile.name}")

@@ -100,4 +100,17 @@ object ShareHelper {
             error("No compatible app found to share.")
         }
     }
+
+    fun prepareLogShareIntent(context: Context, logText: String, fileName: String): Result<Intent> = runCatching {
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val outFile = File(exportDir, fileName)
+        outFile.writeText(logText)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, fileName)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
 }
