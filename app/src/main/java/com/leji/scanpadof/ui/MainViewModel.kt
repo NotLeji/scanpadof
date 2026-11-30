@@ -141,26 +141,22 @@ class MainViewModel(
         repository.deleteFolder(folderId)
     }
 
-    fun importOrScanNewDocument(uris: List<Uri>, onCreated: (Long) -> Unit) {
+    fun importOrScanNewDocument(
+        uris: List<Uri>,
+        autoDetectCrop: Boolean = false,
+        onCreated: (Long) -> Unit,
+    ) {
         if (uris.isEmpty()) return
         launchTracked(
             busyLabel = "Enhancing ${uris.size} page(s)...",
-            errorTitle = "Import failed",
-        ) {
-            errorState.value = null
-            val docId = repository.createDocumentFromScanUris(uris, selectedFolderId.value)
-            onCreated(docId)
-        }
-    }
-
-    fun createDocumentFromCaptures(captures: List<CapturedPageInput>, onCreated: (Long) -> Unit) {
-        if (captures.isEmpty()) return
-        launchTracked(
-            busyLabel = "Enhancing ${captures.size} scanned page(s)...",
             errorTitle = "Save failed",
         ) {
             errorState.value = null
-            val docId = repository.createDocumentFromCaptures(captures, selectedFolderId.value)
+            val docId = repository.createDocumentFromScanUris(
+                uris = uris,
+                folderId = selectedFolderId.value,
+                autoDetectCrop = autoDetectCrop,
+            )
             onCreated(docId)
         }
     }
@@ -176,9 +172,17 @@ class MainViewModel(
         }
     }
 
-    fun appendUris(documentId: Long, uris: List<Uri>) {
+    fun appendUris(documentId: Long, uris: List<Uri>, autoDetectCrop: Boolean = false) {
         if (uris.isEmpty()) return
-        appendCaptures(documentId, uris.map { CapturedPageInput(uri = it) })
+        appendCaptures(
+            documentId,
+            uris.map {
+                CapturedPageInput(
+                    uri = it,
+                    quad = if (autoDetectCrop) null else NormalizedQuad.FULL,
+                )
+            },
+        )
     }
 
     fun updatePageEnhancement(

@@ -75,8 +75,14 @@ class DocumentRepository(
     suspend fun createDocumentFromScanUris(
         uris: List<Uri>,
         folderId: Long? = null,
+        autoDetectCrop: Boolean = false,
     ): Long = createDocumentFromCaptures(
-        captures = uris.map { CapturedPageInput(uri = it) },
+        captures = uris.map {
+            CapturedPageInput(
+                uri = it,
+                quad = if (autoDetectCrop) null else NormalizedQuad.FULL,
+            )
+        },
         folderId = folderId,
     )
 
