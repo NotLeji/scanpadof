@@ -73,7 +73,7 @@ jobs:
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::KEYSTORE_BASE64 not set; building unsigned release APK."
+            echo "::warning::KEYSTORE_BASE64 not set; signing release APK with debug keystore."
           fi
 
       - name: Build release APK
