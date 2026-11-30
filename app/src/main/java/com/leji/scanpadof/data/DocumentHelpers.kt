@@ -7,11 +7,16 @@ import java.util.Locale
 object DocumentHelpers {
     private val safeTokenRegex = Regex("[\\p{L}\\p{N}_-]+")
 
+    private val ftsOperators = setOf("AND", "OR", "NOT", "NEAR")
+
     /** Formats raw user input into a safe SQLite FTS4 prefix query. */
     fun sanitizeFtsQuery(raw: String): String {
-        val tokens = safeTokenRegex.findAll(raw.trim()).map { it.value }.toList()
+        val tokens = safeTokenRegex.findAll(raw.trim())
+            .map { it.value }
+            .filterNot { it in ftsOperators }
+            .toList()
         if (tokens.isEmpty()) return ""
-        return tokens.joinToString(" ") { "$it*" }
+        return tokens.joinToString(" ") { "${it.lowercase()}*" }
     }
 
     /** Moves a page from [fromIndex] to [toIndex] and normalizes positions 0..N-1. */

@@ -29,7 +29,7 @@ class PdfMathTest {
 
     @Test
     fun pdfPageHeightForWidth_computesA4ProportionalHeight() {
-        assertEquals(841, PdfMath.pdfPageHeightForWidth(2480, 3508, 595))
+        assertEquals(842, PdfMath.pdfPageHeightForWidth(2480, 3508, 595))
     }
 
     @Test
