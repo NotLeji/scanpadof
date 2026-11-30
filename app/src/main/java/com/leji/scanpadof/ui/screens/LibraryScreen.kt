@@ -326,6 +326,7 @@ fun LibraryScreen(
                     }
                 }
             } else {
+                val unfiledLabel = stringResource(R.string.label_unfiled)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -352,7 +353,6 @@ fun LibraryScreen(
                         }
                     }
 
-                    val unfiledLabel = stringResource(R.string.label_unfiled)
                     items(state.documents, key = { it.id }) { doc ->
                         DocumentListRow(
                             doc = doc,
