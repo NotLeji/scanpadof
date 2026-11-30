@@ -1,0 +1,90 @@
+package com.leji.scanpadof.data
+
+import androidx.room3.ColumnInfo
+import androidx.room3.Entity
+import androidx.room3.ForeignKey
+import androidx.room3.Fts4
+import androidx.room3.FtsOptions
+import androidx.room3.Index
+import androidx.room3.PrimaryKey
+
+enum class PdfQualityPreset(
+    val label: String,
+    val dpiLabel: String,
+    val maxLongEdgePx: Int,
+    val jpegQuality: Int,
+) {
+    EMAIL("Email (<1 MB)", "150 DPI", 1000, 55),
+    STANDARD("Standard", "200 DPI", 1600, 75),
+    PRINT("Print Quality", "300 DPI", 2400, 90),
+}
+
+enum class SortOrder(val label: String) {
+    RECENT("Sort: Recent"),
+    NAME("Sort: Name"),
+}
+
+@Entity(tableName = "folders")
+data class FolderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "documents",
+    foreignKeys = [
+        ForeignKey(
+            entity = FolderEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["folder_id"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("folder_id"), Index("updated_at")],
+)
+data class DocumentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    @ColumnInfo(name = "folder_id") val folderId: Long? = null,
+    @ColumnInfo(name = "pdf_path") val pdfPath: String = "",
+    @ColumnInfo(name = "thumbnail_path") val thumbnailPath: String = "",
+    @ColumnInfo(name = "page_count") val pageCount: Int = 0,
+    @ColumnInfo(name = "file_size_bytes") val fileSizeBytes: Long = 0,
+    @ColumnInfo(name = "quality_preset") val qualityPreset: String = PdfQualityPreset.STANDARD.name,
+    @ColumnInfo(name = "searchable_pdf") val searchablePdf: Boolean = true,
+    @ColumnInfo(name = "ocr_text") val ocrText: String = "",
+    @ColumnInfo(name = "created_at") val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(name = "updated_at") val updatedAt: Long = System.currentTimeMillis(),
+) {
+    fun preset(): PdfQualityPreset =
+        PdfQualityPreset.entries.firstOrNull { it.name == qualityPreset } ?: PdfQualityPreset.STANDARD
+}
+
+@Fts4(contentEntity = DocumentEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "documents_fts")
+data class DocumentFtsEntity(
+    val title: String,
+    @ColumnInfo(name = "ocr_text") val ocrText: String,
+)
+
+@Entity(
+    tableName = "pages",
+    foreignKeys = [
+        ForeignKey(
+            entity = DocumentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["document_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("document_id")],
+)
+data class PageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "document_id") val documentId: Long,
+    val position: Int,
+    @ColumnInfo(name = "image_path") val imagePath: String,
+    @ColumnInfo(name = "ocr_text") val ocrText: String = "",
+    @ColumnInfo(name = "ocr_lines_json") val ocrLinesJson: String = "",
+)
