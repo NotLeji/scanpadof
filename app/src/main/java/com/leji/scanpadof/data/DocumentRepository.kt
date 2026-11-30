@@ -1,12 +1,20 @@
 package com.leji.scanpadof.data
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.room3.withWriteTransaction
+import com.leji.scanpadof.engine.BitmapLoader
+import com.leji.scanpadof.engine.DocumentDetector
+import com.leji.scanpadof.engine.ImageEnhancer
+import com.leji.scanpadof.engine.NormalizedQuad
 import com.leji.scanpadof.engine.OcrEngine
 import com.leji.scanpadof.engine.PageOcrResult
 import com.leji.scanpadof.engine.PdfBuilder
+import com.leji.scanpadof.engine.PerspectiveWarp
+import com.leji.scanpadof.engine.ScanFilter
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +22,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+data class CapturedPageInput(
+    val uri: Uri? = null,
+    val rawFile: File? = null,
+    val quad: NormalizedQuad? = null,
+    val filter: ScanFilter = ScanFilter.MAGIC_COLOR,
+    val rotationDegrees: Int = 0,
+)
 
 class DocumentRepository(
     private val context: Context,
@@ -59,13 +75,21 @@ class DocumentRepository(
     suspend fun createDocumentFromScanUris(
         uris: List<Uri>,
         folderId: Long? = null,
+    ): Long = createDocumentFromCaptures(
+        captures = uris.map { CapturedPageInput(uri = it) },
+        folderId = folderId,
+    )
+
+    suspend fun createDocumentFromCaptures(
+        captures: List<CapturedPageInput>,
+        folderId: Long? = null,
     ): Long = withContext(Dispatchers.IO) {
-        require(uris.isNotEmpty()) { "No scanned pages supplied" }
+        require(captures.isNotEmpty()) { "No scanned pages supplied" }
         val batchDir = File(scansDir, "batch_${UUID.randomUUID()}").apply { mkdirs() }
-        val copiedFiles = mutableListOf<File>()
+        val processed = mutableListOf<ProcessedPageFiles>()
         try {
-            uris.forEach { uri ->
-                copiedFiles += copyUriToDir(batchDir, uri)
+            captures.forEach { input ->
+                processed += materializeCapture(batchDir, input)
             }
             val now = System.currentTimeMillis()
             val title = DocumentHelpers.defaultOfficeTitle(now)
@@ -74,17 +98,21 @@ class DocumentRepository(
                     DocumentEntity(
                         title = title,
                         folderId = folderId,
-                        pageCount = copiedFiles.size,
-                        thumbnailPath = copiedFiles.first().absolutePath,
+                        pageCount = processed.size,
+                        thumbnailPath = processed.first().enhancedFile.absolutePath,
                         createdAt = now,
                         updatedAt = now,
                     ),
                 )
-                val pages = copiedFiles.mapIndexed { index, file ->
+                val pages = processed.mapIndexed { index, item ->
                     PageEntity(
                         documentId = id,
                         position = index,
-                        imagePath = file.absolutePath,
+                        imagePath = item.enhancedFile.absolutePath,
+                        rawImagePath = item.rawFile.absolutePath,
+                        cropQuadJson = item.quad.toJson(),
+                        filterMode = item.filter.name,
+                        rotationDegrees = item.rotationDegrees,
                     )
                 }
                 dao.insertPages(pages)
@@ -100,54 +128,108 @@ class DocumentRepository(
         }
     }
 
-    suspend fun appendPagesFromScanUris(documentId: Long, uris: List<Uri>) = withContext(Dispatchers.IO) {
-        if (uris.isEmpty()) return@withContext
+    suspend fun appendCaptures(documentId: Long, captures: List<CapturedPageInput>) = withContext(Dispatchers.IO) {
+        if (captures.isEmpty()) return@withContext
         docLock(documentId).withLock {
             val targetDir = File(scansDir, "doc_$documentId").apply { mkdirs() }
-            val copiedFiles = mutableListOf<File>()
+            val processed = mutableListOf<ProcessedPageFiles>()
             try {
-                uris.forEach { uri -> copiedFiles += copyUriToDir(targetDir, uri) }
+                captures.forEach { input ->
+                    processed += materializeCapture(targetDir, input)
+                }
                 db.withWriteTransaction {
                     val existing = dao.getPages(documentId)
                     val startPos = existing.size
-                    val newPages = copiedFiles.mapIndexed { idx, file ->
+                    val newPages = processed.mapIndexed { idx, item ->
                         PageEntity(
                             documentId = documentId,
                             position = startPos + idx,
-                            imagePath = file.absolutePath,
+                            imagePath = item.enhancedFile.absolutePath,
+                            rawImagePath = item.rawFile.absolutePath,
+                            cropQuadJson = item.quad.toJson(),
+                            filterMode = item.filter.name,
+                            rotationDegrees = item.rotationDegrees,
                         )
                     }
                     dao.insertPages(newPages)
                 }
                 rebuildPdfLocked(documentId)
             } catch (t: Throwable) {
-                copiedFiles.forEach { it.delete() }
+                processed.forEach {
+                    it.rawFile.delete()
+                    it.enhancedFile.delete()
+                }
                 throw t
             }
         }
     }
 
-    suspend fun replacePageImage(pageId: Long, documentId: Long, newImageUri: Uri) = withContext(Dispatchers.IO) {
+    suspend fun updatePageEnhancement(
+        documentId: Long,
+        pageId: Long,
+        quad: NormalizedQuad,
+        filter: ScanFilter,
+        rotationDegrees: Int,
+    ) = withContext(Dispatchers.IO) {
         docLock(documentId).withLock {
             val pages = dao.getPages(documentId)
             val target = pages.firstOrNull { it.id == pageId } ?: return@withLock
-            val targetDir = File(scansDir, "doc_$documentId").apply { mkdirs() }
-            val newFile = copyUriToDir(targetDir, newImageUri)
-            val oldPath = target.imagePath
+            val rawFile = File(target.effectiveRawPath())
+            val outDir = File(scansDir, "doc_$documentId").apply { mkdirs() }
+            val newEnhanced = renderEnhancedFile(rawFile, outDir, quad, filter, rotationDegrees)
+            val oldEnhancedPath = target.imagePath
             try {
                 dao.updatePages(
                     listOf(
                         target.copy(
-                            imagePath = newFile.absolutePath,
+                            imagePath = newEnhanced.absolutePath,
+                            rawImagePath = rawFile.absolutePath,
+                            cropQuadJson = quad.toJson(),
+                            filterMode = filter.name,
+                            rotationDegrees = rotationDegrees,
                             ocrText = "",
                             ocrLinesJson = "",
                         ),
                     ),
                 )
                 rebuildPdfLocked(documentId)
-                File(oldPath).delete()
+                if (oldEnhancedPath != rawFile.absolutePath && oldEnhancedPath != newEnhanced.absolutePath) {
+                    File(oldEnhancedPath).delete()
+                }
             } catch (t: Throwable) {
-                newFile.delete()
+                newEnhanced.delete()
+                throw t
+            }
+        }
+    }
+
+    suspend fun applyFilterToDocument(documentId: Long, filter: ScanFilter) = withContext(Dispatchers.IO) {
+        docLock(documentId).withLock {
+            val pages = dao.getPages(documentId)
+            if (pages.isEmpty()) return@withLock
+            val outDir = File(scansDir, "doc_$documentId").apply { mkdirs() }
+            val newFiles = mutableListOf<File>()
+            val oldFilesToDelete = mutableListOf<String>()
+            try {
+                val updated = pages.map { page ->
+                    val rawFile = File(page.effectiveRawPath())
+                    val quad = NormalizedQuad.fromJson(page.cropQuadJson) ?: NormalizedQuad.FULL
+                    val enhanced = renderEnhancedFile(rawFile, outDir, quad, filter, page.rotationDegrees)
+                    newFiles += enhanced
+                    if (page.imagePath != rawFile.absolutePath) oldFilesToDelete += page.imagePath
+                    page.copy(
+                        imagePath = enhanced.absolutePath,
+                        rawImagePath = rawFile.absolutePath,
+                        filterMode = filter.name,
+                        ocrText = "",
+                        ocrLinesJson = "",
+                    )
+                }
+                dao.updatePages(updated)
+                rebuildPdfLocked(documentId)
+                oldFilesToDelete.forEach { File(it).delete() }
+            } catch (t: Throwable) {
+                newFiles.forEach { it.delete() }
                 throw t
             }
         }
@@ -180,6 +262,9 @@ class DocumentRepository(
             }
             rebuildPdfLocked(documentId)
             File(target.imagePath).delete()
+            if (target.rawImagePath.isNotBlank() && target.rawImagePath != target.imagePath) {
+                File(target.rawImagePath).delete()
+            }
             false
         }
     }
@@ -277,6 +362,9 @@ class DocumentRepository(
         pages.forEach { page ->
             val file = File(page.imagePath)
             file.delete()
+            if (page.rawImagePath.isNotBlank() && page.rawImagePath != page.imagePath) {
+                File(page.rawImagePath).delete()
+            }
             file.parentFile?.takeIf { it.name.startsWith("batch_") && it.listFiles().isNullOrEmpty() }?.delete()
         }
         File(scansDir, "doc_$documentId").deleteRecursively()
@@ -317,8 +405,78 @@ class DocumentRepository(
         return outFile
     }
 
-    private fun copyUriToDir(dir: File, uri: Uri): File {
-        val dest = File(dir, "${UUID.randomUUID()}.jpg")
+    private data class ProcessedPageFiles(
+        val rawFile: File,
+        val enhancedFile: File,
+        val quad: NormalizedQuad,
+        val filter: ScanFilter,
+        val rotationDegrees: Int,
+    )
+
+    private fun materializeCapture(dir: File, input: CapturedPageInput): ProcessedPageFiles {
+        val rawFile = when {
+            input.rawFile != null && input.rawFile.exists() -> {
+                val dest = File(dir, "raw_${UUID.randomUUID()}.jpg")
+                if (!input.rawFile.renameTo(dest)) {
+                    input.rawFile.copyTo(dest, overwrite = true)
+                    input.rawFile.delete()
+                }
+                dest
+            }
+            input.uri != null -> copyUriToDir(dir, input.uri, prefix = "raw_")
+            else -> error("Missing image source")
+        }
+
+        val rawBitmap = BitmapLoader.decodeOriented(rawFile, maxLongEdge = 2400, config = Bitmap.Config.ARGB_8888)
+            ?: error("Unable to decode captured image.")
+        val quad = try {
+            input.quad ?: DocumentDetector.detectFromBitmap(rawBitmap)
+        } finally {
+            rawBitmap.recycle()
+        }
+
+        val enhancedFile = renderEnhancedFile(
+            rawFile = rawFile,
+            outDir = dir,
+            quad = quad,
+            filter = input.filter,
+            rotationDegrees = input.rotationDegrees,
+        )
+        return ProcessedPageFiles(rawFile, enhancedFile, quad, input.filter, input.rotationDegrees)
+    }
+
+    private fun renderEnhancedFile(
+        rawFile: File,
+        outDir: File,
+        quad: NormalizedQuad,
+        filter: ScanFilter,
+        rotationDegrees: Int,
+    ): File {
+        val source = BitmapLoader.decodeOriented(rawFile, maxLongEdge = 2400, config = Bitmap.Config.ARGB_8888)
+            ?: error("Unable to read raw page image.")
+        val warped = try {
+            PerspectiveWarp.warpAndRotate(source, quad, rotationDegrees, maxLongEdge = 2400)
+        } finally {
+            source.recycle()
+        }
+        val enhanced = try {
+            ImageEnhancer.enhanceBitmap(warped, filter)
+        } finally {
+            warped.recycle()
+        }
+        val outFile = File(outDir, "page_${UUID.randomUUID()}.jpg")
+        try {
+            FileOutputStream(outFile).use { out ->
+                enhanced.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+        } finally {
+            enhanced.recycle()
+        }
+        return outFile
+    }
+
+    private fun copyUriToDir(dir: File, uri: Uri, prefix: String = ""): File {
+        val dest = File(dir, "$prefix${UUID.randomUUID()}.jpg")
         context.contentResolver.openInputStream(uri)?.use { input ->
             dest.outputStream().use { output -> input.copyTo(output) }
         } ?: error("Cannot read scanned URI: $uri")

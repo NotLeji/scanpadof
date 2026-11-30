@@ -8,7 +8,7 @@ import com.leji.scanpadof.engine.PdfBuilder
 
 class AppContainer(application: Application) {
     private val database by lazy { AppDatabase.create(application) }
-    private val ocrEngine by lazy { OcrEngine() }
+    private val ocrEngine by lazy { OcrEngine(application) }
     private val pdfBuilder by lazy { PdfBuilder() }
 
     val repository by lazy {

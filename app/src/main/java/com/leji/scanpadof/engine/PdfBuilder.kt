@@ -34,7 +34,7 @@ class PdfBuilder {
                 val decoded = BitmapLoader.decodeOriented(
                     file = imgFile,
                     maxLongEdge = preset.maxLongEdgePx,
-                    config = Bitmap.Config.RGB_565,
+                    config = Bitmap.Config.ARGB_8888,
                 ) ?: return@forEach
 
                 try {

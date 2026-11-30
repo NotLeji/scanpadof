@@ -4,11 +4,14 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.leji.scanpadof.data.CapturedPageInput
 import com.leji.scanpadof.data.DocumentEntity
 import com.leji.scanpadof.data.DocumentRepository
 import com.leji.scanpadof.data.FolderEntity
 import com.leji.scanpadof.data.PdfQualityPreset
 import com.leji.scanpadof.data.SortOrder
+import com.leji.scanpadof.engine.NormalizedQuad
+import com.leji.scanpadof.engine.ScanFilter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -141,11 +144,23 @@ class MainViewModel(
     fun importOrScanNewDocument(uris: List<Uri>, onCreated: (Long) -> Unit) {
         if (uris.isEmpty()) return
         launchTracked(
-            busyLabel = "Saving ${uris.size} scanned page(s)...",
-            errorTitle = "Save failed",
+            busyLabel = "Enhancing ${uris.size} page(s)...",
+            errorTitle = "Import failed",
         ) {
             errorState.value = null
             val docId = repository.createDocumentFromScanUris(uris, selectedFolderId.value)
+            onCreated(docId)
+        }
+    }
+
+    fun createDocumentFromCaptures(captures: List<CapturedPageInput>, onCreated: (Long) -> Unit) {
+        if (captures.isEmpty()) return
+        launchTracked(
+            busyLabel = "Enhancing ${captures.size} scanned page(s)...",
+            errorTitle = "Save failed",
+        ) {
+            errorState.value = null
+            val docId = repository.createDocumentFromCaptures(captures, selectedFolderId.value)
             onCreated(docId)
         }
     }
@@ -154,18 +169,43 @@ class MainViewModel(
 
     fun observePages(documentId: Long) = repository.observePages(documentId)
 
-    fun appendPages(documentId: Long, uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        launchTracked(busyLabel = "Adding ${uris.size} page(s)...", errorTitle = "Add pages failed") {
-            repository.appendPagesFromScanUris(documentId, uris)
+    fun appendCaptures(documentId: Long, captures: List<CapturedPageInput>) {
+        if (captures.isEmpty()) return
+        launchTracked(busyLabel = "Enhancing ${captures.size} page(s)...", errorTitle = "Add pages failed") {
+            repository.appendCaptures(documentId, captures)
         }
     }
 
-    fun replacePage(pageId: Long, documentId: Long, newUri: Uri) = launchTracked(
-        busyLabel = "Updating cleaned page...",
+    fun appendUris(documentId: Long, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        appendCaptures(documentId, uris.map { CapturedPageInput(uri = it) })
+    }
+
+    fun updatePageEnhancement(
+        documentId: Long,
+        pageId: Long,
+        quad: NormalizedQuad,
+        filter: ScanFilter,
+        rotationDegrees: Int,
+        onDone: () -> Unit = {},
+    ) = launchTracked(
+        busyLabel = "Applying ${filter.label}...",
         errorTitle = "Page update failed",
     ) {
-        repository.replacePageImage(pageId, documentId, newUri)
+        repository.updatePageEnhancement(documentId, pageId, quad, filter, rotationDegrees)
+        onDone()
+    }
+
+    fun applyFilterToDocument(
+        documentId: Long,
+        filter: ScanFilter,
+        onDone: () -> Unit = {},
+    ) = launchTracked(
+        busyLabel = "Applying ${filter.label} to all pages...",
+        errorTitle = "Filter update failed",
+    ) {
+        repository.applyFilterToDocument(documentId, filter)
+        onDone()
     }
 
     fun movePage(documentId: Long, fromIndex: Int, toIndex: Int) = launchTracked(

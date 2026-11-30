@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -13,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,20 +21,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
-import com.leji.scanpadof.engine.ScannerLauncher
+import com.leji.scanpadof.engine.NormalizedQuad
 import com.leji.scanpadof.engine.ShareHelper
 import com.leji.scanpadof.ui.MainViewModel
+import com.leji.scanpadof.ui.screens.CameraScannerScreen
+import com.leji.scanpadof.ui.screens.CropAdjustScreen
 import com.leji.scanpadof.ui.screens.DocumentEditorScreen
 import com.leji.scanpadof.ui.screens.EditorDocLoadState
 import com.leji.scanpadof.ui.screens.LibraryScreen
 import com.leji.scanpadof.ui.theme.ScanPadofTheme
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-
-private const val TARGET_NEW = "NEW"
-private const val TARGET_APPEND = "APPEND"
-private const val TARGET_REPLACE = "REPLACE"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,65 +47,36 @@ class MainActivity : ComponentActivity() {
                     factory = MainViewModel.Factory(app.container.repository),
                 )
                 val navController = rememberNavController()
-                val scope = rememberCoroutineScope()
                 val libraryState by vm.libraryState.collectAsStateWithLifecycle()
                 val isBusy by vm.isBusy.collectAsStateWithLifecycle()
                 val busyMessage by vm.busyMessage.collectAsStateWithLifecycle()
                 val ocrProgress by vm.ocrProgress.collectAsStateWithLifecycle()
                 val errorState by vm.errorState.collectAsStateWithLifecycle()
 
-                var pendingAction by rememberSaveable { mutableStateOf(TARGET_NEW) }
-                var pendingDocId by rememberSaveable { mutableLongStateOf(-1L) }
-                var pendingPageId by rememberSaveable { mutableLongStateOf(-1L) }
-
-                val scannerResultLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.StartIntentSenderForResult(),
-                ) { result ->
-                    if (result.resultCode != RESULT_OK) return@rememberLauncherForActivityResult
-                    val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-                    val uris = scanResult?.pages?.map { it.imageUri }.orEmpty()
-                    if (uris.isEmpty()) return@rememberLauncherForActivityResult
-
-                    when (pendingAction) {
-                        TARGET_APPEND -> if (pendingDocId > 0) vm.appendPages(pendingDocId, uris)
-                        TARGET_REPLACE -> if (pendingDocId > 0 && pendingPageId > 0) {
-                            vm.replacePage(pendingPageId, pendingDocId, uris.first())
-                        }
-                        else -> vm.importOrScanNewDocument(uris) { docId ->
-                            navController.navigate("editor/$docId")
-                        }
-                    }
-                }
+                var galleryTargetDocId by rememberSaveable { mutableLongStateOf(-1L) }
 
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickMultipleVisualMedia(50),
                 ) { uris ->
                     if (uris.isEmpty()) return@rememberLauncherForActivityResult
-                    vm.importOrScanNewDocument(uris) { docId ->
-                        navController.navigate("editor/$docId")
+                    val targetDoc = galleryTargetDocId
+                    if (targetDoc > 0) {
+                        vm.appendUris(targetDoc, uris)
+                        navController.popBackStack("editor/$targetDoc", inclusive = false)
+                    } else {
+                        vm.importOrScanNewDocument(uris) { docId ->
+                            navController.navigate("editor/$docId") {
+                                popUpTo("library")
+                            }
+                        }
                     }
                 }
 
-                fun launchScanner(action: String, docId: Long = -1L, pageId: Long = -1L, pageLimit: Int = 50) {
-                    pendingAction = action
-                    pendingDocId = docId
-                    pendingPageId = pageId
-                    scope.launch {
-                        runCatching {
-                            val sender = ScannerLauncher.createScanIntentSender(
-                                activity = this@MainActivity,
-                                allowGalleryImport = true,
-                                pageLimit = pageLimit,
-                            )
-                            scannerResultLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                        }.onFailure { err ->
-                            vm.reportError(
-                                title = "Scanner unavailable",
-                                message = err.message ?: "Google Play Services scanner module is updating or offline. Retry or import a photo from Gallery.",
-                                isScannerError = true,
-                            )
-                        }
-                    }
+                fun launchGalleryPicker(appendToDocId: Long = -1L) {
+                    galleryTargetDocId = appendToDocId
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
                 }
 
                 fun shareDocumentPdf(pdfPath: String, title: String) {
@@ -141,13 +106,37 @@ class MainActivity : ComponentActivity() {
                             onRenameDocument = vm::renameDocument,
                             onMoveDocument = vm::assignFolder,
                             onDeleteDocument = vm::deleteDocument,
-                            onScanClick = { launchScanner(TARGET_NEW) },
-                            onImportClick = {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
+                            onScanClick = { navController.navigate("scanner?docId=-1") },
+                            onImportClick = { launchGalleryPicker(-1L) },
                             onDismissError = vm::clearError,
+                        )
+                    }
+
+                    composable(
+                        route = "scanner?docId={docId}",
+                        arguments = listOf(
+                            navArgument("docId") {
+                                type = NavType.LongType
+                                defaultValue = -1L
+                            },
+                        ),
+                    ) { backStackEntry ->
+                        val appendDocId = backStackEntry.arguments?.getLong("docId") ?: -1L
+                        CameraScannerScreen(
+                            onCancel = { navController.popBackStack() },
+                            onPickGallery = { launchGalleryPicker(appendDocId) },
+                            onConfirmCaptures = { captures ->
+                                if (appendDocId > 0) {
+                                    vm.appendCaptures(appendDocId, captures)
+                                    navController.popBackStack()
+                                } else {
+                                    vm.createDocumentFromCaptures(captures) { docId ->
+                                        navController.navigate("editor/$docId") {
+                                            popUpTo("library")
+                                        }
+                                    }
+                                }
+                            },
                         )
                     }
 
@@ -177,10 +166,20 @@ class MainActivity : ComponentActivity() {
                             onRename = { title -> vm.renameDocument(docId, title) },
                             onAssignFolder = { folderId -> vm.assignFolder(docId, folderId) },
                             onAdjustCleanPage = { page ->
-                                launchScanner(TARGET_REPLACE, docId = docId, pageId = page.id, pageLimit = 1)
+                                navController.navigate("crop/$docId/${page.id}")
+                            },
+                            onQuickFilterPage = { page, filter ->
+                                val quad = NormalizedQuad.fromJson(page.cropQuadJson) ?: NormalizedQuad.FULL
+                                vm.updatePageEnhancement(
+                                    documentId = docId,
+                                    pageId = page.id,
+                                    quad = quad,
+                                    filter = filter,
+                                    rotationDegrees = page.rotationDegrees,
+                                )
                             },
                             onAddMorePages = {
-                                launchScanner(TARGET_APPEND, docId = docId)
+                                navController.navigate("scanner?docId=$docId")
                             },
                             onMovePage = { from, to -> vm.movePage(docId, from, to) },
                             onDeletePage = { page ->
@@ -195,6 +194,36 @@ class MainActivity : ComponentActivity() {
                                 vm.updateExportSettings(docId, preset, searchable)
                             },
                             onSharePdf = { currentDoc -> shareDocumentPdf(currentDoc.pdfPath, currentDoc.title) },
+                        )
+                    }
+
+                    composable(
+                        route = "crop/{docId}/{pageId}",
+                        arguments = listOf(
+                            navArgument("docId") { type = NavType.LongType },
+                            navArgument("pageId") { type = NavType.LongType },
+                        ),
+                    ) { backStackEntry ->
+                        val docId = backStackEntry.arguments?.getLong("docId") ?: return@composable
+                        val pageId = backStackEntry.arguments?.getLong("pageId") ?: return@composable
+                        val pages by vm.observePages(docId).collectAsStateWithLifecycle(initialValue = emptyList())
+                        val targetPage = pages.firstOrNull { it.id == pageId }
+
+                        CropAdjustScreen(
+                            page = targetPage,
+                            pageCount = pages.size,
+                            isBusy = isBusy,
+                            onBack = { navController.popBackStack() },
+                            onSave = { quad, filter, rotation ->
+                                vm.updatePageEnhancement(docId, pageId, quad, filter, rotation) {
+                                    navController.popBackStack()
+                                }
+                            },
+                            onApplyFilterToAll = { filter ->
+                                vm.applyFilterToDocument(docId, filter) {
+                                    navController.popBackStack()
+                                }
+                            },
                         )
                     }
                 }

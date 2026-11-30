@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,6 +55,7 @@ import com.leji.scanpadof.data.DocumentHelpers
 import com.leji.scanpadof.data.FolderEntity
 import com.leji.scanpadof.data.PageEntity
 import com.leji.scanpadof.data.PdfQualityPreset
+import com.leji.scanpadof.engine.ScanFilter
 import com.leji.scanpadof.ui.UiError
 import java.io.File
 
@@ -78,6 +80,7 @@ fun DocumentEditorScreen(
     onRename: (String) -> Unit,
     onAssignFolder: (Long?) -> Unit,
     onAdjustCleanPage: (PageEntity) -> Unit,
+    onQuickFilterPage: (PageEntity, ScanFilter) -> Unit,
     onAddMorePages: () -> Unit,
     onMovePage: (Int, Int) -> Unit,
     onDeletePage: (PageEntity) -> Unit,
@@ -312,7 +315,34 @@ fun DocumentEditorScreen(
                             ),
                             modifier = Modifier.align(Alignment.BottomEnd),
                         ) {
-                            Text("Adjust & Clean", fontWeight = FontWeight.SemiBold)
+                            Text("Crop & Clean", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            if (activePage != null) {
+                val activeFilter = activePage.filter()
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(ScanFilter.entries) { filter ->
+                        val selected = filter == activeFilter
+                        Surface(
+                            onClick = { if (!selected && !isBusy) onQuickFilterPage(activePage, filter) },
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            ),
+                        ) {
+                            Text(
+                                text = filter.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
                         }
                     }
                 }

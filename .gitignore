@@ -11,3 +11,5 @@ captures/
 *.keystore
 private.md
 .superpowers/
+app/src/main/assets/ocr/*.onnx
+app/src/main/assets/ocr/*.txt

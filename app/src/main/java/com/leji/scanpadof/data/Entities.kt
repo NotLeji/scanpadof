@@ -8,15 +8,17 @@ import androidx.room3.FtsOptions
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 
+import com.leji.scanpadof.engine.ScanFilter
+
 enum class PdfQualityPreset(
     val label: String,
     val dpiLabel: String,
     val maxLongEdgePx: Int,
     val jpegQuality: Int,
 ) {
-    EMAIL("Email (<1 MB)", "150 DPI", 1000, 55),
-    STANDARD("Standard", "200 DPI", 1600, 75),
-    PRINT("Print Quality", "300 DPI", 2400, 90),
+    EMAIL("Email (<1 MB)", "150 DPI", 1200, 60),
+    STANDARD("Standard", "200 DPI", 1800, 82),
+    PRINT("Print Quality", "300 DPI", 2600, 92),
 }
 
 enum class SortOrder(val label: String) {
@@ -85,6 +87,13 @@ data class PageEntity(
     @ColumnInfo(name = "document_id") val documentId: Long,
     val position: Int,
     @ColumnInfo(name = "image_path") val imagePath: String,
+    @ColumnInfo(name = "raw_image_path") val rawImagePath: String = "",
+    @ColumnInfo(name = "crop_quad_json") val cropQuadJson: String = "",
+    @ColumnInfo(name = "filter_mode") val filterMode: String = ScanFilter.MAGIC_COLOR.name,
+    @ColumnInfo(name = "rotation_degrees") val rotationDegrees: Int = 0,
     @ColumnInfo(name = "ocr_text") val ocrText: String = "",
     @ColumnInfo(name = "ocr_lines_json") val ocrLinesJson: String = "",
-)
+) {
+    fun filter(): ScanFilter = ScanFilter.fromName(filterMode)
+    fun effectiveRawPath(): String = rawImagePath.ifBlank { imagePath }
+}

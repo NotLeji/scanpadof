@@ -31,6 +31,24 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      - name: Cache & fetch PaddleOCR ONNX models
+        uses: actions/cache@v4
+        id: ocr-models-debug
+        with:
+          path: app/src/main/assets/ocr
+          key: ocr-models-ppocrv4det-v5latin-1
+
+      - name: Download & verify OCR models if cache miss
+        if: steps.ocr-models-debug.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p app/src/main/assets/ocr
+          curl -fSL -o app/src/main/assets/ocr/det.onnx "https://huggingface.co/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx"
+          curl -fSL -o app/src/main/assets/ocr/rec_latin.onnx "https://huggingface.co/monkt/paddleocr-onnx/resolve/main/languages/latin/rec.onnx"
+          curl -fSL -o app/src/main/assets/ocr/latin_dict.txt "https://huggingface.co/monkt/paddleocr-onnx/resolve/main/languages/latin/dict.txt"
+          echo "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9  app/src/main/assets/ocr/det.onnx" | sha256sum -c -
+          echo "614ffc2d6d3902d360fad7f1b0dd455ee45e877069d14c4e51a99dc4ef144409  app/src/main/assets/ocr/rec_latin.onnx" | sha256sum -c -
+          test -s app/src/main/assets/ocr/latin_dict.txt
+
       - name: Run unit tests and build debug APK
         run: gradle testDebugUnitTest assembleDebug --no-daemon
 
@@ -61,6 +79,24 @@ jobs:
 
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Cache & fetch PaddleOCR ONNX models
+        uses: actions/cache@v4
+        id: ocr-models-release
+        with:
+          path: app/src/main/assets/ocr
+          key: ocr-models-ppocrv4det-v5latin-1
+
+      - name: Download & verify OCR models if cache miss
+        if: steps.ocr-models-release.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p app/src/main/assets/ocr
+          curl -fSL -o app/src/main/assets/ocr/det.onnx "https://huggingface.co/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx"
+          curl -fSL -o app/src/main/assets/ocr/rec_latin.onnx "https://huggingface.co/monkt/paddleocr-onnx/resolve/main/languages/latin/rec.onnx"
+          curl -fSL -o app/src/main/assets/ocr/latin_dict.txt "https://huggingface.co/monkt/paddleocr-onnx/resolve/main/languages/latin/dict.txt"
+          echo "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9  app/src/main/assets/ocr/det.onnx" | sha256sum -c -
+          echo "614ffc2d6d3902d360fad7f1b0dd455ee45e877069d14c4e51a99dc4ef144409  app/src/main/assets/ocr/rec_latin.onnx" | sha256sum -c -
+          test -s app/src/main/assets/ocr/latin_dict.txt
 
       - name: Decode release keystore if configured
         id: keystore
