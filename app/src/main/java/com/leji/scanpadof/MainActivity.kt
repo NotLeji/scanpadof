@@ -10,6 +10,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,20 +24,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
-import com.leji.scanpadof.data.PageEntity
 import com.leji.scanpadof.engine.ScannerLauncher
 import com.leji.scanpadof.engine.ShareHelper
 import com.leji.scanpadof.ui.MainViewModel
 import com.leji.scanpadof.ui.screens.DocumentEditorScreen
+import com.leji.scanpadof.ui.screens.EditorDocLoadState
 import com.leji.scanpadof.ui.screens.LibraryScreen
 import com.leji.scanpadof.ui.theme.ScanPadofTheme
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-private sealed interface PendingScanTarget {
-    data object NewDocument : PendingScanTarget
-    data class AppendPages(val documentId: Long) : PendingScanTarget
-    data class ReplacePage(val documentId: Long, val page: PageEntity) : PendingScanTarget
-}
+private const val TARGET_NEW = "NEW"
+private const val TARGET_APPEND = "APPEND"
+private const val TARGET_REPLACE = "REPLACE"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,9 +55,14 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 val scope = rememberCoroutineScope()
                 val libraryState by vm.libraryState.collectAsStateWithLifecycle()
+                val isBusy by vm.isBusy.collectAsStateWithLifecycle()
+                val busyMessage by vm.busyMessage.collectAsStateWithLifecycle()
                 val ocrProgress by vm.ocrProgress.collectAsStateWithLifecycle()
+                val errorState by vm.errorState.collectAsStateWithLifecycle()
 
-                var pendingTarget by remember { mutableStateOf<PendingScanTarget>(PendingScanTarget.NewDocument) }
+                var pendingAction by rememberSaveable { mutableStateOf(TARGET_NEW) }
+                var pendingDocId by rememberSaveable { mutableLongStateOf(-1L) }
+                var pendingPageId by rememberSaveable { mutableLongStateOf(-1L) }
 
                 val scannerResultLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -67,12 +72,14 @@ class MainActivity : ComponentActivity() {
                     val uris = scanResult?.pages?.map { it.imageUri }.orEmpty()
                     if (uris.isEmpty()) return@rememberLauncherForActivityResult
 
-                    when (val target = pendingTarget) {
-                        PendingScanTarget.NewDocument -> vm.importOrScanNewDocument(uris) { docId ->
+                    when (pendingAction) {
+                        TARGET_APPEND -> if (pendingDocId > 0) vm.appendPages(pendingDocId, uris)
+                        TARGET_REPLACE -> if (pendingDocId > 0 && pendingPageId > 0) {
+                            vm.replacePage(pendingPageId, pendingDocId, uris.first())
+                        }
+                        else -> vm.importOrScanNewDocument(uris) { docId ->
                             navController.navigate("editor/$docId")
                         }
-                        is PendingScanTarget.AppendPages -> vm.appendPages(target.documentId, uris)
-                        is PendingScanTarget.ReplacePage -> vm.replacePage(target.page.id, target.documentId, uris.first())
                     }
                 }
 
@@ -85,22 +92,35 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                fun launchScanner(target: PendingScanTarget, pageLimit: Int = 50) {
-                    pendingTarget = target
+                fun launchScanner(action: String, docId: Long = -1L, pageId: Long = -1L, pageLimit: Int = 50) {
+                    pendingAction = action
+                    pendingDocId = docId
+                    pendingPageId = pageId
                     scope.launch {
                         runCatching {
-                            ScannerLauncher.createScanIntentSender(
+                            val sender = ScannerLauncher.createScanIntentSender(
                                 activity = this@MainActivity,
                                 allowGalleryImport = true,
                                 pageLimit = pageLimit,
                             )
-                        }.onSuccess { sender ->
                             scannerResultLauncher.launch(IntentSenderRequest.Builder(sender).build())
                         }.onFailure { err ->
                             vm.reportError(
-                                err.message ?: "Google Play Services scanner module is updating or offline. Retry or import a photo from Gallery.",
+                                title = "Scanner unavailable",
+                                message = err.message ?: "Google Play Services scanner module is updating or offline. Retry or import a photo from Gallery.",
+                                isScannerError = true,
                             )
                         }
+                    }
+                }
+
+                fun shareDocumentPdf(pdfPath: String, title: String) {
+                    ShareHelper.sharePdf(this@MainActivity, pdfPath, title).onFailure { err ->
+                        vm.reportError(
+                            title = "Share failed",
+                            message = err.message ?: "Unable to share PDF.",
+                            isScannerError = false,
+                        )
                     }
                 }
 
@@ -117,13 +137,11 @@ class MainActivity : ComponentActivity() {
                             onRenameFolder = vm::renameFolder,
                             onDeleteFolder = vm::deleteFolder,
                             onOpenDocument = { docId -> navController.navigate("editor/$docId") },
-                            onShareDocument = { doc ->
-                                ShareHelper.sharePdf(this@MainActivity, doc.pdfPath, doc.title)
-                            },
+                            onShareDocument = { doc -> shareDocumentPdf(doc.pdfPath, doc.title) },
                             onRenameDocument = vm::renameDocument,
                             onMoveDocument = vm::assignFolder,
                             onDeleteDocument = vm::deleteDocument,
-                            onScanClick = { launchScanner(PendingScanTarget.NewDocument) },
+                            onScanClick = { launchScanner(TARGET_NEW) },
                             onImportClick = {
                                 photoPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -138,34 +156,45 @@ class MainActivity : ComponentActivity() {
                         arguments = listOf(navArgument("docId") { type = NavType.LongType }),
                     ) { backStackEntry ->
                         val docId = backStackEntry.arguments?.getLong("docId") ?: return@composable
-                        val doc by vm.observeDocument(docId).collectAsStateWithLifecycle(initialValue = null)
+                        val docFlow = remember(docId) {
+                            vm.observeDocument(docId).map { doc ->
+                                if (doc == null) EditorDocLoadState.Missing else EditorDocLoadState.Loaded(doc)
+                            }
+                        }
+                        val docState by docFlow.collectAsStateWithLifecycle(initialValue = EditorDocLoadState.Loading)
                         val pages by vm.observePages(docId).collectAsStateWithLifecycle(initialValue = emptyList())
 
                         DocumentEditorScreen(
-                            document = doc,
+                            docState = docState,
                             pages = pages,
                             folders = libraryState.folders,
+                            isBusy = isBusy,
+                            busyMessage = busyMessage,
                             ocrProgress = ocrProgress,
+                            error = errorState,
+                            onDismissError = vm::clearError,
                             onBack = { navController.popBackStack() },
                             onRename = { title -> vm.renameDocument(docId, title) },
                             onAssignFolder = { folderId -> vm.assignFolder(docId, folderId) },
                             onAdjustCleanPage = { page ->
-                                launchScanner(PendingScanTarget.ReplacePage(docId, page), pageLimit = 1)
+                                launchScanner(TARGET_REPLACE, docId = docId, pageId = page.id, pageLimit = 1)
                             },
                             onAddMorePages = {
-                                launchScanner(PendingScanTarget.AppendPages(docId))
+                                launchScanner(TARGET_APPEND, docId = docId)
                             },
                             onMovePage = { from, to -> vm.movePage(docId, from, to) },
                             onDeletePage = { page ->
-                                vm.deletePage(docId, page.id) { navController.popBackStack() }
+                                vm.deletePage(docId, page.id) {
+                                    if (navController.currentBackStackEntry == backStackEntry) {
+                                        navController.popBackStack()
+                                    }
+                                }
                             },
                             onRunOcr = { vm.runOcr(docId) },
                             onChangePreset = { preset, searchable ->
                                 vm.updateExportSettings(docId, preset, searchable)
                             },
-                            onSharePdf = { currentDoc ->
-                                ShareHelper.sharePdf(this@MainActivity, currentDoc.pdfPath, currentDoc.title)
-                            },
+                            onSharePdf = { currentDoc -> shareDocumentPdf(currentDoc.pdfPath, currentDoc.title) },
                         )
                     }
                 }

@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.leji.scanpadof.data.DocumentEntity
 import com.leji.scanpadof.data.DocumentRepository
 import com.leji.scanpadof.data.FolderEntity
-import com.leji.scanpadof.data.PageEntity
 import com.leji.scanpadof.data.PdfQualityPreset
 import com.leji.scanpadof.data.SortOrder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,7 +16,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+data class UiError(
+    val title: String,
+    val message: String,
+    val isScannerError: Boolean = false,
+)
 
 data class LibraryUiState(
     val query: String = "",
@@ -27,7 +33,7 @@ data class LibraryUiState(
     val documents: List<DocumentEntity> = emptyList(),
     val isBusy: Boolean = false,
     val busyMessage: String = "",
-    val errorMessage: String? = null,
+    val error: UiError? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -38,11 +44,20 @@ class MainViewModel(
     private val searchQuery = MutableStateFlow("")
     private val selectedFolderId = MutableStateFlow<Long?>(null)
     private val sortOrder = MutableStateFlow(SortOrder.RECENT)
-    private val busyMessage = MutableStateFlow<String?>(null)
-    private val errorMessage = MutableStateFlow<String?>(null)
+    private val activeOps = MutableStateFlow<List<String>>(emptyList())
+    val errorState = MutableStateFlow<UiError?>(null)
+    val ocrProgress = MutableStateFlow<String?>(null)
 
     private val filteredDocs = combine(searchQuery, selectedFolderId) { q, fId -> q to fId }
         .flatMapLatest { (q, fId) -> repository.observeDocuments(q, fId) }
+
+    val isBusy: StateFlow<Boolean> = activeOps
+        .combine(ocrProgress) { ops, ocr -> ops.isNotEmpty() || ocr != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val busyMessage: StateFlow<String> = activeOps
+        .combine(ocrProgress) { ops, ocr -> ocr ?: ops.lastOrNull().orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
     val libraryState: StateFlow<LibraryUiState> = combine(
         searchQuery,
@@ -62,13 +77,11 @@ class MainViewModel(
             folders = folders,
             documents = sorted,
         )
-    }.combine(busyMessage) { state, busy ->
-        state.copy(isBusy = busy != null, busyMessage = busy.orEmpty())
-    }.combine(errorMessage) { state, err ->
-        state.copy(errorMessage = err)
+    }.combine(activeOps) { state, ops ->
+        state.copy(isBusy = ops.isNotEmpty(), busyMessage = ops.lastOrNull().orEmpty())
+    }.combine(errorState) { state, err ->
+        state.copy(error = err)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
-
-    val ocrProgress = MutableStateFlow<String?>(null)
 
     fun setSearchQuery(value: String) {
         searchQuery.value = value
@@ -83,45 +96,57 @@ class MainViewModel(
     }
 
     fun clearError() {
-        errorMessage.value = null
+        errorState.value = null
     }
 
-    fun reportError(message: String) {
-        errorMessage.value = message
+    fun reportError(title: String, message: String, isScannerError: Boolean = false) {
+        errorState.value = UiError(title = title, message = message, isScannerError = isScannerError)
     }
 
-    fun createFolder(name: String) {
+    private fun launchTracked(
+        busyLabel: String? = null,
+        errorTitle: String = "Operation failed",
+        block: suspend () -> Unit,
+    ) {
         viewModelScope.launch {
-            val id = repository.createFolder(name)
-            if (id != null) selectedFolderId.value = id
+            if (busyLabel != null) activeOps.update { it + busyLabel }
+            try {
+                block()
+            } catch (t: Throwable) {
+                errorState.value = UiError(
+                    title = errorTitle,
+                    message = t.message ?: "Unexpected error occurred.",
+                    isScannerError = false,
+                )
+            } finally {
+                if (busyLabel != null) activeOps.update { it - busyLabel }
+            }
         }
     }
 
-    fun renameFolder(folderId: Long, name: String) {
-        viewModelScope.launch { repository.renameFolder(folderId, name) }
+    fun createFolder(name: String) = launchTracked(errorTitle = "Folder error") {
+        val id = repository.createFolder(name)
+        if (id != null) selectedFolderId.value = id
     }
 
-    fun deleteFolder(folderId: Long) {
-        viewModelScope.launch {
-            if (selectedFolderId.value == folderId) selectedFolderId.value = null
-            repository.deleteFolder(folderId)
-        }
+    fun renameFolder(folderId: Long, name: String) = launchTracked(errorTitle = "Folder error") {
+        repository.renameFolder(folderId, name)
+    }
+
+    fun deleteFolder(folderId: Long) = launchTracked(errorTitle = "Folder error") {
+        if (selectedFolderId.value == folderId) selectedFolderId.value = null
+        repository.deleteFolder(folderId)
     }
 
     fun importOrScanNewDocument(uris: List<Uri>, onCreated: (Long) -> Unit) {
         if (uris.isEmpty()) return
-        viewModelScope.launch {
-            busyMessage.value = "Saving ${uris.size} scanned page(s)..."
-            errorMessage.value = null
-            runCatching {
-                repository.createDocumentFromScanUris(uris, selectedFolderId.value)
-            }.onSuccess { docId ->
-                busyMessage.value = null
-                onCreated(docId)
-            }.onFailure { err ->
-                busyMessage.value = null
-                errorMessage.value = err.message ?: "Failed to save scanned pages."
-            }
+        launchTracked(
+            busyLabel = "Saving ${uris.size} scanned page(s)...",
+            errorTitle = "Save failed",
+        ) {
+            errorState.value = null
+            val docId = repository.createDocumentFromScanUris(uris, selectedFolderId.value)
+            onCreated(docId)
         }
     }
 
@@ -131,67 +156,75 @@ class MainViewModel(
 
     fun appendPages(documentId: Long, uris: List<Uri>) {
         if (uris.isEmpty()) return
-        viewModelScope.launch {
-            busyMessage.value = "Adding ${uris.size} page(s)..."
-            runCatching { repository.appendPagesFromScanUris(documentId, uris) }
-                .onFailure { errorMessage.value = it.message ?: "Failed to add pages." }
-            busyMessage.value = null
+        launchTracked(busyLabel = "Adding ${uris.size} page(s)...", errorTitle = "Add pages failed") {
+            repository.appendPagesFromScanUris(documentId, uris)
         }
     }
 
-    fun replacePage(pageId: Long, documentId: Long, newUri: Uri) {
-        viewModelScope.launch {
-            busyMessage.value = "Updating cleaned page..."
-            runCatching { repository.replacePageImage(pageId, documentId, newUri) }
-                .onFailure { errorMessage.value = it.message ?: "Failed to update page." }
-            busyMessage.value = null
-        }
+    fun replacePage(pageId: Long, documentId: Long, newUri: Uri) = launchTracked(
+        busyLabel = "Updating cleaned page...",
+        errorTitle = "Page update failed",
+    ) {
+        repository.replacePageImage(pageId, documentId, newUri)
     }
 
-    fun movePage(documentId: Long, fromIndex: Int, toIndex: Int) {
-        viewModelScope.launch { repository.movePage(documentId, fromIndex, toIndex) }
+    fun movePage(documentId: Long, fromIndex: Int, toIndex: Int) = launchTracked(
+        errorTitle = "Reorder failed",
+    ) {
+        repository.movePage(documentId, fromIndex, toIndex)
     }
 
-    fun deletePage(documentId: Long, pageId: Long, onDocumentDeleted: () -> Unit) {
-        viewModelScope.launch {
-            val docDeleted = repository.deletePage(documentId, pageId)
-            if (docDeleted) onDocumentDeleted()
-        }
+    fun deletePage(documentId: Long, pageId: Long, onDocumentDeleted: () -> Unit) = launchTracked(
+        busyLabel = "Deleting page...",
+        errorTitle = "Delete failed",
+    ) {
+        val docDeleted = repository.deletePage(documentId, pageId)
+        if (docDeleted) onDocumentDeleted()
     }
 
-    fun renameDocument(documentId: Long, title: String) {
-        viewModelScope.launch { repository.renameDocument(documentId, title) }
+    fun renameDocument(documentId: Long, title: String) = launchTracked(
+        errorTitle = "Rename failed",
+    ) {
+        repository.renameDocument(documentId, title)
     }
 
-    fun assignFolder(documentId: Long, folderId: Long?) {
-        viewModelScope.launch { repository.assignFolder(documentId, folderId) }
+    fun assignFolder(documentId: Long, folderId: Long?) = launchTracked(
+        errorTitle = "Move folder failed",
+    ) {
+        repository.assignFolder(documentId, folderId)
     }
 
-    fun updateExportSettings(documentId: Long, preset: PdfQualityPreset, searchablePdf: Boolean) {
-        viewModelScope.launch {
-            busyMessage.value = "Rebuilding PDF (${preset.label})..."
-            runCatching { repository.updateExportSettings(documentId, preset, searchablePdf) }
-                .onFailure { errorMessage.value = it.message ?: "Failed to build PDF." }
-            busyMessage.value = null
-        }
+    fun updateExportSettings(documentId: Long, preset: PdfQualityPreset, searchablePdf: Boolean) = launchTracked(
+        busyLabel = "Rebuilding PDF (${preset.label})...",
+        errorTitle = "PDF export failed",
+    ) {
+        repository.updateExportSettings(documentId, preset, searchablePdf)
     }
 
     fun runOcr(documentId: Long) {
+        if (ocrProgress.value != null) return
         viewModelScope.launch {
             ocrProgress.value = "Preparing OCR..."
-            runCatching {
+            try {
                 repository.runOcrOnDocument(documentId) { done, total ->
                     ocrProgress.value = "Recognizing text (Page $done of $total)..."
                 }
-            }.onFailure {
-                errorMessage.value = it.message ?: "Offline OCR failed."
+            } catch (t: Throwable) {
+                errorState.value = UiError(
+                    title = "Offline OCR failed",
+                    message = t.message ?: "Unable to extract text on device.",
+                    isScannerError = false,
+                )
+            } finally {
+                ocrProgress.value = null
             }
-            ocrProgress.value = null
         }
     }
 
-    fun deleteDocument(documentId: Long) {
-        viewModelScope.launch { repository.deleteDocument(documentId) }
+    fun deleteDocument(documentId: Long) = launchTracked(
+        errorTitle = "Delete failed",
+    ) {
+        repository.deleteDocument(documentId)
     }
 
     class Factory(private val repository: DocumentRepository) : ViewModelProvider.Factory {

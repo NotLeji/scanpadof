@@ -1,7 +1,6 @@
 package com.leji.scanpadof.engine
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -82,17 +81,9 @@ class OcrEngine {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
 
-    suspend fun recognizeFile(file: File): PageOcrResult {
-        if (!file.exists()) return PageOcrResult(1, 1, "", emptyList())
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        val sampleSize = PdfMath.calculateInSampleSize(bounds.outWidth, bounds.outHeight, 1600)
-        val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
-            ?: return PageOcrResult(1, 1, "", emptyList())
+    suspend fun recognizeFile(file: File): PageOcrResult? {
+        val bitmap = BitmapLoader.decodeOriented(file, maxLongEdge = 1600, config = Bitmap.Config.ARGB_8888)
+            ?: return null
         return try {
             val visionText = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
             val lines = visionText.textBlocks.flatMap { block ->

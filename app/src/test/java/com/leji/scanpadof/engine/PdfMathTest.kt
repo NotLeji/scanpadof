@@ -39,4 +39,20 @@ class PdfMathTest {
         assertTrue(PdfQualityPreset.EMAIL.jpegQuality < PdfQualityPreset.STANDARD.jpegQuality)
         assertTrue(PdfQualityPreset.STANDARD.jpegQuality < PdfQualityPreset.PRINT.jpegQuality)
     }
+
+    @Test
+    fun exifTransform_mapsAllOrientationsCorrectly() {
+        assertEquals(0 to false, PdfMath.exifTransform(1))
+        assertEquals(90 to false, PdfMath.exifTransform(6))
+        assertEquals(180 to false, PdfMath.exifTransform(3))
+        assertEquals(270 to false, PdfMath.exifTransform(8))
+        assertEquals(90 to true, PdfMath.exifTransform(5))
+    }
+
+    @Test
+    fun computeTextScaleX_clampsToReasonableBounds() {
+        assertEquals(1f, PdfMath.computeTextScaleX(0f, 100f))
+        assertEquals(0.5f, PdfMath.computeTextScaleX(200f, 100f))
+        assertEquals(4f, PdfMath.computeTextScaleX(10f, 100f))
+    }
 }

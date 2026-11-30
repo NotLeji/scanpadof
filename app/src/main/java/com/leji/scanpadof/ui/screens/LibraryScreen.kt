@@ -12,15 +12,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -65,6 +68,7 @@ import com.leji.scanpadof.data.DocumentEntity
 import com.leji.scanpadof.data.DocumentHelpers
 import com.leji.scanpadof.data.FolderEntity
 import com.leji.scanpadof.ui.LibraryUiState
+import com.leji.scanpadof.ui.UiError
 import java.io.File
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
@@ -92,6 +96,7 @@ fun LibraryScreen(
     var folderToManage by remember { mutableStateOf<FolderEntity?>(null) }
     var docToRename by remember { mutableStateOf<DocumentEntity?>(null) }
     var docToMove by remember { mutableStateOf<DocumentEntity?>(null) }
+    var docToDelete by remember { mutableStateOf<DocumentEntity?>(null) }
 
     val folderNames = remember(state.folders) { state.folders.associate { it.id to it.name } }
 
@@ -208,6 +213,7 @@ fun LibraryScreen(
                 ) {
                     FilledTonalButton(
                         onClick = onImportClick,
+                        enabled = !state.isBusy,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(0.42f)
@@ -217,6 +223,7 @@ fun LibraryScreen(
                     }
                     Button(
                         onClick = onScanClick,
+                        enabled = !state.isBusy,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(0.58f)
@@ -234,79 +241,42 @@ fun LibraryScreen(
                 .padding(padding),
         ) {
             if (state.isBusy) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        LoadingIndicator(modifier = Modifier.size(28.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = state.busyMessage.ifEmpty { "Processing..." },
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                }
+                BusyBanner(message = state.busyMessage.ifEmpty { "Processing..." })
             }
 
-            state.errorMessage?.let { err ->
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = "Scanner unavailable",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = err,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = {
-                                    onDismissError()
-                                    onScanClick()
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                            ) { Text("Retry Scan") }
-                            FilledTonalButton(
-                                onClick = {
-                                    onDismissError()
-                                    onImportClick()
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                            ) { Text("Import Photo") }
-                            TextButton(onClick = onDismissError) { Text("Dismiss") }
-                        }
-                    }
-                }
+            state.error?.let { err ->
+                ErrorBanner(
+                    error = err,
+                    onRetryScan = {
+                        onDismissError()
+                        onScanClick()
+                    },
+                    onImportFallback = {
+                        onDismissError()
+                        onImportClick()
+                    },
+                    onDismiss = onDismissError,
+                )
             }
 
             if (state.documents.isEmpty() && !state.isBusy) {
+                val (emptyTitle, emptyDesc, showScanCta) = when {
+                    state.query.isNotBlank() -> Triple(
+                        "No matching documents",
+                        "Try another file name or OCR keyword.",
+                        false,
+                    )
+                    state.selectedFolderId != null -> Triple(
+                        "No documents in this folder",
+                        "Scan a document here or switch back to All.",
+                        true,
+                    )
+                    else -> Triple(
+                        "No scanned PDFs yet",
+                        "Scan an invoice, contract, or form to save a clean, searchable PDF on this device.",
+                        true,
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -324,21 +294,17 @@ fun LibraryScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
-                                text = if (state.query.isBlank()) "No scanned PDFs yet" else "No matching documents",
+                                text = emptyTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = if (state.query.isBlank()) {
-                                    "Scan an invoice, contract, or form to save a clean, searchable PDF on this device."
-                                } else {
-                                    "Try another file name or OCR keyword."
-                                },
+                                text = emptyDesc,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
-                            if (state.query.isBlank()) {
+                            if (showScanCta) {
                                 Button(
                                     onClick = onScanClick,
                                     shape = RoundedCornerShape(12.dp),
@@ -382,7 +348,7 @@ fun LibraryScreen(
                             onShare = { onShareDocument(doc) },
                             onRename = { docToRename = doc },
                             onMoveFolder = { docToMove = doc },
-                            onDelete = { onDeleteDocument(doc.id) },
+                            onDelete = { docToDelete = doc },
                         )
                     }
                 }
@@ -442,6 +408,97 @@ fun LibraryScreen(
             },
         )
     }
+
+    docToDelete?.let { doc ->
+        ConfirmDeleteDialog(
+            title = "Delete Document",
+            message = "Permanently delete \"${doc.title}.pdf\" and its scanned pages?",
+            onDismiss = { docToDelete = null },
+            onConfirm = {
+                onDeleteDocument(doc.id)
+                docToDelete = null
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun BusyBanner(message: String) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LoadingIndicator(modifier = Modifier.size(28.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+fun ErrorBanner(
+    error: UiError,
+    onRetryScan: (() -> Unit)? = null,
+    onImportFallback: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = error.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = error.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (error.isScannerError && onRetryScan != null) {
+                    Button(
+                        onClick = onRetryScan,
+                        shape = RoundedCornerShape(10.dp),
+                    ) { Text("Retry Scan") }
+                }
+                if (error.isScannerError && onImportFallback != null) {
+                    FilledTonalButton(
+                        onClick = onImportFallback,
+                        shape = RoundedCornerShape(10.dp),
+                    ) { Text("Import Photo") }
+                }
+                TextButton(onClick = onDismiss) { Text("Dismiss") }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -457,7 +514,11 @@ private fun FolderTab(
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = if (onLongClick != null) "Manage folder" else null,
+            ),
     ) {
         Text(
             text = label,
@@ -589,6 +650,32 @@ private fun DocumentListRow(
 }
 
 @Composable
+fun ConfirmDeleteDialog(
+    title: String,
+    message: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) { Text("Delete") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
 fun TextInputDialog(
     title: String,
     initialValue: String,
@@ -628,6 +715,18 @@ private fun FolderManageDialog(
     onDelete: () -> Unit,
 ) {
     var name by remember(folder) { mutableStateOf(folder.name) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    if (confirmDelete) {
+        ConfirmDeleteDialog(
+            title = "Delete Folder",
+            message = "Delete folder \"${folder.name}\"? Documents inside stay in All as Unfiled.",
+            onDismiss = { confirmDelete = false },
+            onConfirm = onDelete,
+        )
+        return
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Manage Folder") },
@@ -647,7 +746,7 @@ private fun FolderManageDialog(
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onDelete) {
+                OutlinedButton(onClick = { confirmDelete = true }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -667,7 +766,13 @@ fun FolderPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text("Save to Folder") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Surface(
                     onClick = { onSelect(null) },
                     shape = RoundedCornerShape(10.dp),

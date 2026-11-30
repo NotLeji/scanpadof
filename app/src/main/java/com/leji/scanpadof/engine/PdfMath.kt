@@ -29,4 +29,21 @@ object PdfMath {
             .roundToInt()
             .coerceAtLeast(1)
     }
+
+    /** Maps ExifInterface orientation constants (1..8) to rotation degrees and horizontal mirror flag. */
+    fun exifTransform(orientation: Int): Pair<Int, Boolean> = when (orientation) {
+        2 -> 0 to true
+        3 -> 180 to false
+        4 -> 180 to true
+        5 -> 90 to true
+        6 -> 90 to false
+        7 -> 270 to true
+        8 -> 270 to false
+        else -> 0 to false
+    }
+
+    fun computeTextScaleX(measuredWidth: Float, targetBoxWidth: Float): Float {
+        if (measuredWidth <= 0f || targetBoxWidth <= 0f) return 1f
+        return (targetBoxWidth / measuredWidth).coerceIn(0.25f, 4f)
+    }
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,8 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -32,7 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,14 +54,26 @@ import com.leji.scanpadof.data.DocumentHelpers
 import com.leji.scanpadof.data.FolderEntity
 import com.leji.scanpadof.data.PageEntity
 import com.leji.scanpadof.data.PdfQualityPreset
+import com.leji.scanpadof.ui.UiError
 import java.io.File
 
+sealed interface EditorDocLoadState {
+    data object Loading : EditorDocLoadState
+    data object Missing : EditorDocLoadState
+    data class Loaded(val document: DocumentEntity) : EditorDocLoadState
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DocumentEditorScreen(
-    document: DocumentEntity?,
+    docState: EditorDocLoadState,
     pages: List<PageEntity>,
     folders: List<FolderEntity>,
+    isBusy: Boolean,
+    busyMessage: String,
     ocrProgress: String?,
+    error: UiError?,
+    onDismissError: () -> Unit,
     onBack: () -> Unit,
     onRename: (String) -> Unit,
     onAssignFolder: (Long?) -> Unit,
@@ -72,19 +85,37 @@ fun DocumentEditorScreen(
     onChangePreset: (PdfQualityPreset, Boolean) -> Unit,
     onSharePdf: (DocumentEntity) -> Unit,
 ) {
-    if (document == null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Document not found")
+    when (docState) {
+        EditorDocLoadState.Loading -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LoadingIndicator(modifier = Modifier.size(36.dp))
+            }
+            return
         }
-        return
+        EditorDocLoadState.Missing -> {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            ) {
+                Text("Document not found", style = MaterialTheme.typography.titleMedium)
+                Button(onClick = onBack, shape = RoundedCornerShape(12.dp)) {
+                    Text("Back to Library")
+                }
+            }
+            return
+        }
+        is EditorDocLoadState.Loaded -> Unit
     }
 
-    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
-    val safeIndex = selectedIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+    val document = docState.document
+    var selectedPageId by rememberSaveable { mutableLongStateOf(-1L) }
+    val safeIndex = pages.indexOfFirst { it.id == selectedPageId }.let { if (it >= 0) it else 0 }
     val activePage = pages.getOrNull(safeIndex)
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var pagePendingDelete by remember { mutableStateOf<PageEntity?>(null) }
 
     val folderName = folders.firstOrNull { it.id == document.folderId }?.name ?: "Unfiled"
 
@@ -148,8 +179,15 @@ fun DocumentEditorScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Button(
-                        onClick = { activePage?.let(onDeletePage) },
-                        enabled = activePage != null,
+                        onClick = {
+                            val target = activePage ?: return@Button
+                            if (pages.size <= 1) {
+                                pagePendingDelete = target
+                            } else {
+                                onDeletePage(target)
+                            }
+                        },
+                        enabled = activePage != null && !isBusy,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -165,9 +203,10 @@ fun DocumentEditorScreen(
 
                     FilledTonalButton(
                         onClick = {
-                            if (document.ocrText.isBlank()) onRunOcr()
+                            if (activePage != null && activePage.ocrText.isBlank()) onRunOcr()
                             showExportSheet = true
                         },
+                        enabled = activePage != null,
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
@@ -196,8 +235,25 @@ fun DocumentEditorScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (isBusy && !showExportSheet) {
+                BusyBanner(message = busyMessage.ifEmpty { "Updating document..." })
+            }
+
+            error?.let { err ->
+                ErrorBanner(
+                    error = err,
+                    onRetryScan = activePage?.let { page ->
+                        {
+                            onDismissError()
+                            onAdjustCleanPage(page)
+                        }
+                    },
+                    onDismiss = onDismissError,
+                )
+            }
+
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -248,6 +304,7 @@ fun DocumentEditorScreen(
 
                         OutlinedButton(
                             onClick = { onAdjustCleanPage(activePage) },
+                            enabled = !isBusy,
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
                             colors = ButtonDefaults.outlinedButtonColors(
@@ -283,7 +340,7 @@ fun DocumentEditorScreen(
                         ),
                         modifier = Modifier
                             .size(width = 68.dp, height = 88.dp)
-                            .clickable { selectedIndex = idx },
+                            .clickable { selectedPageId = page.id },
                     ) {
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -308,12 +365,12 @@ fun DocumentEditorScreen(
                                 ) {
                                     TextButton(
                                         onClick = {
-                                            if (idx > 0) {
+                                            if (idx > 0 && !isBusy) {
+                                                selectedPageId = page.id
                                                 onMovePage(idx, idx - 1)
-                                                selectedIndex = idx - 1
                                             }
                                         },
-                                        enabled = idx > 0,
+                                        enabled = idx > 0 && !isBusy,
                                         contentPadding = PaddingValues(0.dp),
                                         modifier = Modifier.size(width = 24.dp, height = 24.dp),
                                     ) { Text("<") }
@@ -324,12 +381,12 @@ fun DocumentEditorScreen(
                                     )
                                     TextButton(
                                         onClick = {
-                                            if (idx < pages.lastIndex) {
+                                            if (idx < pages.lastIndex && !isBusy) {
+                                                selectedPageId = page.id
                                                 onMovePage(idx, idx + 1)
-                                                selectedIndex = idx + 1
                                             }
                                         },
-                                        enabled = idx < pages.lastIndex,
+                                        enabled = idx < pages.lastIndex && !isBusy,
                                         contentPadding = PaddingValues(0.dp),
                                         modifier = Modifier.size(width = 24.dp, height = 24.dp),
                                     ) { Text(">") }
@@ -348,6 +405,7 @@ fun DocumentEditorScreen(
                 item {
                     Surface(
                         onClick = onAddMorePages,
+                        enabled = !isBusy,
                         shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -388,12 +446,25 @@ fun DocumentEditorScreen(
         )
     }
 
+    pagePendingDelete?.let { target ->
+        ConfirmDeleteDialog(
+            title = "Delete Document",
+            message = "This is the only page in \"${document.title}.pdf\". Deleting it deletes the document.",
+            onDismiss = { pagePendingDelete = null },
+            onConfirm = {
+                pagePendingDelete = null
+                onDeletePage(target)
+            },
+        )
+    }
+
     if (showExportSheet) {
         ExportOcrSheet(
             document = document,
             activePage = activePage,
             activePageNumber = safeIndex + 1,
             folders = folders,
+            isBusy = isBusy,
             ocrProgress = ocrProgress,
             onDismiss = { showExportSheet = false },
             onRename = onRename,

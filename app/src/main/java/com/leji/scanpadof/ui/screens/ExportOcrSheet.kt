@@ -51,6 +51,7 @@ fun ExportOcrSheet(
     activePage: PageEntity?,
     activePageNumber: Int,
     folders: List<FolderEntity>,
+    isBusy: Boolean,
     ocrProgress: String?,
     onDismiss: () -> Unit,
     onRename: (String) -> Unit,
@@ -61,13 +62,14 @@ fun ExportOcrSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
-    var copiedFeedback by remember { mutableStateOf(false) }
+    val pageText = activePage?.ocrText.orEmpty()
+    var copiedFeedback by remember(activePage?.id, pageText) { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showFolderDialog by remember { mutableStateOf(false) }
 
     val selectedPreset = document.preset()
     val folderName = folders.firstOrNull { it.id == document.folderId }?.name ?: "Unfiled"
-    val pageText = activePage?.ocrText?.ifBlank { document.ocrText } ?: document.ocrText
+    val controlsEnabled = !isBusy && ocrProgress == null
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -78,6 +80,7 @@ fun ExportOcrSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 16.dp),
@@ -165,6 +168,7 @@ fun ExportOcrSheet(
                     val active = preset == selectedPreset
                     Surface(
                         onClick = { onChangePreset(preset, document.searchablePdf) },
+                        enabled = controlsEnabled,
                         shape = RoundedCornerShape(10.dp),
                         color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                         border = BorderStroke(
@@ -238,7 +242,7 @@ fun ExportOcrSheet(
                         } else {
                             FilledTonalButton(
                                 onClick = onRunOcr,
-                                enabled = ocrProgress == null,
+                                enabled = controlsEnabled,
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                 modifier = Modifier.height(32.dp),
@@ -257,7 +261,7 @@ fun ExportOcrSheet(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else {
                         Text(
-                            text = pageText.ifBlank { "No text extracted yet. Tap Run OCR to copy text into Word, Excel, or Outlook." },
+                            text = pageText.ifBlank { "No text extracted for this page yet. Tap Run OCR to copy text into Word, Excel, or Outlook." },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (pageText.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
@@ -295,6 +299,7 @@ fun ExportOcrSheet(
                     }
                     Switch(
                         checked = document.searchablePdf,
+                        enabled = controlsEnabled,
                         onCheckedChange = { onChangePreset(selectedPreset, it) },
                     )
                 }
@@ -315,6 +320,7 @@ fun ExportOcrSheet(
                 }
                 Button(
                     onClick = onSharePdf,
+                    enabled = controlsEnabled && document.pdfPath.isNotBlank(),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)

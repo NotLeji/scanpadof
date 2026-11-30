@@ -1,14 +1,12 @@
 package com.leji.scanpadof.engine
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.pdf.PdfDocument
 import com.leji.scanpadof.data.PageEntity
 import com.leji.scanpadof.data.PdfQualityPreset
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
@@ -19,24 +17,31 @@ class PdfBuilder {
         includeSearchableOcr: Boolean,
         outputFile: File,
     ) {
-        outputFile.parentFile?.mkdirs()
+        val parent = outputFile.parentFile?.apply { mkdirs() }
+        val tempFile = File(parent, "${outputFile.name}.tmp")
         val pdfDocument = PdfDocument()
         val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
         val ocrPaint = Paint().apply {
-            color = Color.TRANSPARENT
+            // Minimum non-zero alpha prevents SkPDF from culling invisible text while staying invisible visually.
+            color = Color.argb(1, 0, 0, 0)
             isAntiAlias = false
         }
 
+        var writtenPages = 0
         try {
-            pages.forEachIndexed { index, pageEntity ->
+            pages.forEach { pageEntity ->
                 val imgFile = File(pageEntity.imagePath)
-                if (!imgFile.exists()) return@forEachIndexed
+                val decoded = BitmapLoader.decodeOriented(
+                    file = imgFile,
+                    maxLongEdge = preset.maxLongEdgePx,
+                    config = Bitmap.Config.RGB_565,
+                ) ?: return@forEach
 
-                val decoded = decodeScaledBitmap(imgFile, preset) ?: return@forEachIndexed
                 try {
+                    writtenPages++
                     val pageWidth = 595
                     val pageHeight = PdfMath.pdfPageHeightForWidth(decoded.width, decoded.height, pageWidth)
-                    val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
+                    val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, writtenPages).create()
                     val page = pdfDocument.startPage(pageInfo)
 
                     page.canvas.drawBitmap(
@@ -52,8 +57,15 @@ class PdfBuilder {
                             val sx = pageWidth.toFloat() / ocr.imageWidth.toFloat()
                             val sy = pageHeight.toFloat() / ocr.imageHeight.toFloat()
                             ocr.lines.forEach { line ->
+                                if (line.text.isBlank()) return@forEach
                                 val boxHeight = ((line.bottom - line.top) * sy).coerceAtLeast(6f)
+                                val targetWidth = (line.right - line.left) * sx
+                                ocrPaint.textScaleX = 1f
                                 ocrPaint.textSize = boxHeight * 0.85f
+                                ocrPaint.textScaleX = PdfMath.computeTextScaleX(
+                                    measuredWidth = ocrPaint.measureText(line.text),
+                                    targetBoxWidth = targetWidth,
+                                )
                                 page.canvas.drawText(
                                     line.text,
                                     line.left * sx,
@@ -70,47 +82,22 @@ class PdfBuilder {
                 }
             }
 
-            FileOutputStream(outputFile).use { out ->
+            check(writtenPages > 0) { "No readable page images to export." }
+            FileOutputStream(tempFile).use { out ->
                 pdfDocument.writeTo(out)
             }
+            if (outputFile.exists() && !outputFile.delete()) {
+                error("Could not replace existing PDF: ${outputFile.name}")
+            }
+            if (!tempFile.renameTo(outputFile)) {
+                tempFile.copyTo(outputFile, overwrite = true)
+                tempFile.delete()
+            }
+        } catch (t: Throwable) {
+            tempFile.delete()
+            throw t
         } finally {
             pdfDocument.close()
         }
-    }
-
-    private fun decodeScaledBitmap(file: File, preset: PdfQualityPreset): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-        val sampleSize = PdfMath.calculateInSampleSize(
-            bounds.outWidth,
-            bounds.outHeight,
-            preset.maxLongEdgePx,
-        )
-        val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.RGB_565
-        }
-        val sampled = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return null
-        val (targetW, targetH) = PdfMath.targetDimensions(
-            sampled.width,
-            sampled.height,
-            preset.maxLongEdgePx,
-        )
-        val resized = if (sampled.width != targetW || sampled.height != targetH) {
-            Bitmap.createScaledBitmap(sampled, targetW, targetH, true).also {
-                if (it !== sampled) sampled.recycle()
-            }
-        } else {
-            sampled
-        }
-
-        // Re-compress at preset JPEG quality so Email preset stays compact on low-end storage.
-        val jpegStream = ByteArrayOutputStream()
-        resized.compress(Bitmap.CompressFormat.JPEG, preset.jpegQuality, jpegStream)
-        resized.recycle()
-        val bytes = jpegStream.toByteArray()
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 }

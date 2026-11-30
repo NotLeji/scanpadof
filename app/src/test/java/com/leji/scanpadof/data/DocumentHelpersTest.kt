@@ -7,7 +7,8 @@ class DocumentHelpersTest {
     @Test
     fun sanitizeFtsQuery_stripsOperatorsAndAddsPrefixWildcards() {
         assertEquals("invoice* 2026*", DocumentHelpers.sanitizeFtsQuery("invoice: \"2026\" OR *"))
-        assertEquals("", DocumentHelpers.sanitizeFtsQuery("   \"\":;  "))
+        assertEquals("2026* 1*", DocumentHelpers.sanitizeFtsQuery("2026-1"))
+        assertEquals("", DocumentHelpers.sanitizeFtsQuery("  --- ___ \"\":;  "))
     }
 
     @Test

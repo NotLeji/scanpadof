@@ -5,11 +5,11 @@ import java.util.Date
 import java.util.Locale
 
 object DocumentHelpers {
-    private val safeTokenRegex = Regex("[\\p{L}\\p{N}_-]+")
+    private val safeTokenRegex = Regex("[\\p{L}\\p{N}]+")
 
     private val ftsOperators = setOf("AND", "OR", "NOT", "NEAR")
 
-    /** Formats raw user input into a safe SQLite FTS4 prefix query. */
+    /** Formats raw user input into a safe SQLite FTS4 prefix query matching unicode61 tokens. */
     fun sanitizeFtsQuery(raw: String): String {
         val tokens = safeTokenRegex.findAll(raw.trim())
             .map { it.value }
